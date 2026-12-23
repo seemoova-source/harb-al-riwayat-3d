@@ -120,7 +120,7 @@ func _ready() -> void:
 	add_child(hero)
 	var skel := _find_skel(hero)
 	if skel != null:
-		pass # pose: rest A-pose for this stage shot
+		_setup_idle(hero, skel)
 	var ap := _find_ap(hero)
 	if ap != null:
 		var clips := ap.get_animation_list()
@@ -162,6 +162,31 @@ func _ready() -> void:
 	add_child(cam)
 	cam.look_at(Vector3(0, 1.02, 0))
 
+
+func _setup_idle(hero: Node3D, skel: Skeleton3D) -> void:
+	# reuse the retarget pipeline from battle3d: the model ships no clips of its own
+	var src_scene: PackedScene = load("res://assets/models/ual/AnimationLibrary_Godot_Standard.gltf")
+	if src_scene == null:
+		print("NO SRC LIB")
+		return
+	var src := src_scene.instantiate()
+	add_child(src)
+	src.position = Vector3(50, -40, 0)
+	for m in _meshes(src):
+		(m as MeshInstance3D).visible = false
+	var src_skel := _find_skel(src)
+	var rt = load("res://scripts/retarget3d.gd").new()
+	add_child(rt)
+	rt.setup(src_skel, skel)
+	var ap := _find_ap(src)
+	if ap != null:
+		var clips := ap.get_animation_list()
+		print("SRC CLIPS: ", clips.size())
+		var pick := "Idle"
+		if not ap.has_animation(pick) and clips.size() > 0:
+			pick = String(clips[0])
+		ap.play(pick)
+		print("IDLE: ", pick)
 
 func _bpos(skel: Skeleton3D, name: String) -> Vector3:
 	var i := skel.find_bone(name)
