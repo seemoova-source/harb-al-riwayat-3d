@@ -73,8 +73,25 @@ var flash: ColorRect
 var wide := 0.0
 var closeup := false
 var book_now := false
+var touch_test := false
 var book_shown := false
 var caption: Label
+var pad: Control
+var pad_origin := Vector2.ZERO
+var pad_vec := Vector2.ZERO
+var pad_touch := -1
+
+class JoyPad extends Control:
+	var origin := Vector2.ZERO
+	var vec := Vector2.ZERO
+	var active := false
+
+	func _draw() -> void:
+		if not active:
+			return
+		draw_circle(origin, 96.0, Color(0.10, 0.10, 0.14, 0.35))
+		draw_arc(origin, 96.0, 0.0, TAU, 48, Color(0.85, 0.85, 0.95, 0.55), 4.0, true)
+		draw_circle(origin + vec * 96.0, 44.0, Color(0.95, 0.95, 1.0, 0.55))
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -86,6 +103,8 @@ func _ready() -> void:
 			demo_len = float(a.substr(6))
 		elif a == "--book":
 			book_now = true
+		elif a == "--touchtest":
+			touch_test = true
 	_build_world()
 	_build_hero()
 	_build_boss()
@@ -96,6 +115,8 @@ func _ready() -> void:
 	hud.transform = Transform2D(0.0, Vector2(vs, vs), 0.0, Vector2.ZERO)
 	if book_now:
 		toggle_book()
+	if touch_test:
+		_run_touch_test()
 	if demo:
 		set_process(true)
 
@@ -243,6 +264,12 @@ func _build_hud() -> void:
 	book.pressed.connect(toggle_book)
 	hud.add_child(book)
 
+	# virtual joystick for touch play (left half of the screen)
+	pad = JoyPad.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.size = Vector2(1280, 720)
+	hud.add_child(pad)
+
 	# caption that names the spell being cast
 	caption = Label.new()
 	caption.text = ""
@@ -304,6 +331,49 @@ func _play(clip: String) -> void:
 		return
 	src_ap.play(clip)
 	src_ap.seek(0.0, true)
+
+func _run_touch_test() -> void:
+	await get_tree().create_timer(0.4).timeout
+	var t := InputEventScreenTouch.new()
+	t.index = 0
+	t.position = Vector2(300, 520)
+	t.pressed = true
+	Input.parse_input_event(t)
+	for i in 14:
+		await get_tree().create_timer(0.1).timeout
+		var d := InputEventScreenDrag.new()
+		d.index = 0
+		d.position = Vector2(300, 520 - 7.0 * float(i + 1))
+		Input.parse_input_event(d)
+	await get_tree().create_timer(1.4).timeout
+	var u := InputEventScreenTouch.new()
+	u.index = 0
+	u.position = Vector2(300, 422)
+	u.pressed = false
+	Input.parse_input_event(u)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and event.position.x < 640.0:
+			pad_touch = event.index
+			pad_origin = event.position
+			pad_vec = Vector2.ZERO
+			if pad:
+				pad.origin = pad_origin
+				pad.vec = Vector2.ZERO
+				pad.active = true
+				pad.queue_redraw()
+		elif not event.pressed and event.index == pad_touch:
+			pad_touch = -1
+			pad_vec = Vector2.ZERO
+			if pad:
+				pad.active = false
+				pad.queue_redraw()
+	elif event is InputEventScreenDrag and event.index == pad_touch:
+		pad_vec = ((event.position - pad_origin) / 96.0).limit_length(1.0)
+		if pad:
+			pad.vec = pad_vec
+			pad.queue_redraw()
 
 func _show_caption(spell_name: String, novel: String, col: Color) -> void:
 	if caption == null:
@@ -1112,6 +1182,19 @@ func _process(dt: float) -> void:
 	var look := hero.position + Vector3(0.25, 1.18, -1.5)
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
+	if not demo and hero and state == "idle":
+		if pad_vec.length() > 0.2:
+			var dir := Vector3(pad_vec.x, 0.0, pad_vec.y).normalized()
+			hero.position += dir * 3.0 * dt
+			hero.position.x = clampf(hero.position.x, -6.0, 6.0)
+			hero.position.z = clampf(hero.position.z, -3.0, 4.5)
+			hero.rotation.y = atan2(dir.x, dir.z)
+			if not walking:
+				walking = true
+				_play("Walk")
+		elif walking:
+			walking = false
+			_play("Idle")
 	if demo:
 		_demo_step(dt)
 
