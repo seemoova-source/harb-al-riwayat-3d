@@ -1,0 +1,22 @@
+# Hero + enemy anime redesign — working plan
+
+## What he asked for
+- Anime look for BOTH hero and enemy ("عاوز اغير الشخصيتين لانمي").
+- Hero per his novel description and the three reference images he sent (agent reading: black armour, glowing red marks, wings). The earlier attempt from those images "came out robotic, not anime" and was withheld — do not repeat that mistake.
+- Three stills (front / side / back) for each character BEFORE any build, for his approval.
+
+## What was tried (23 Dec, rejected by me before showing him)
+- Primitive blockouts (`scripts/knight_preview.gd`, `scripts/anime_preview.gd`): boxes and capsules read as a doll with joints, not anime. Palette and silhouette were right (matte black, crimson coat, thin red glow, feather wings); the construction is the problem.
+
+## Chosen route (base mesh, not primitives)
+1. Use `assets/models/hero_quat.glb` — a real humanoid (UE-style skeleton, idle/walk/attack clips, crimson scarf + cape materials already). It gives correct anatomy and animation for free.
+2. Restyle materials: leather → matte black (roughness 0.6, metallic 0.2), cape/scarf → deep crimson, add thin emissive red trim as small attached meshes, not full-body emissive.
+3. Attach anime details to bones with `BoneAttachment3D`: pauldrons (spine_03/clavicle), forearm guards (lowerarm), greaves (calf), coat tails (pelvis), hair spikes (head), wings (spine_03, two fans).
+4. Render front / side / back stills (1280x720, dark backdrop, key + rim light) and send to main. No build until approved.
+5. Same treatment for the enemy: `boss_guardian.glb` (or Orc_Male.glb) restyled to the novel's creature.
+
+## Useful facts
+- Models are compressed: hero 4.0MB, boss 3.3MB, orc 1.2MB (textures 1024 JPEG). APK 59MB (was 150MB).
+- Material names in hero glb: MI_Ranger, MI_Regular_Male, MI_Hair_1, MI_Eyes, ScarfCloth (crimson), CapeCloth, Steel, Grip.
+- Bones: root, pelvis, spine_01..03, neck_01, head, clavicle/upperarm/lowerarm/hand _l/_r, thigh/calf/foot/ball _l/_r.
+- Preview scenes run headless: `xvfb-run -a $GODOT --fixed-fps 30 --write-movie /tmp/x.avi --path godot <Scene>.tscn`, ~15s for 3s.
