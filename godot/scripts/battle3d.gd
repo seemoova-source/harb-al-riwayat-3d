@@ -810,11 +810,11 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	# a clock face hangs over the enemy; the hands spin and its time stops
 	var root := Node3D.new()
 	add_child(root)
-	root.position = at + Vector3(0, 1.85, 0)
+	root.position = at + Vector3(0, 1.15, 0)
 	var face := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.78
-	cm.bottom_radius = 0.78
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.55
 	cm.height = 0.05
 	cm.radial_segments = 32
 	face.mesh = cm
@@ -829,8 +829,8 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	root.add_child(face)
 	var rim := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 0.75
-	tm.outer_radius = 0.84
+	tm.inner_radius = 0.52
+	tm.outer_radius = 0.59
 	tm.rings = 32
 	rim.mesh = tm
 	var rimat := StandardMaterial3D.new()
@@ -849,17 +849,17 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 		tick.mesh = bm
 		tick.material_override = rimat
 		var a := TAU * float(k) / 12.0
-		tick.position = Vector3(cos(a) * 0.64, sin(a) * 0.64, 0.0)
+		tick.position = Vector3(cos(a) * 0.45, sin(a) * 0.45, 0.0)
 		tick.rotation_degrees = Vector3(0, 0, rad_to_deg(a) - 90.0)
 		root.add_child(tick)
 	var hands: Array = []
 	for k in 2:
 		var h := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
-		bm2.size = Vector3(0.06, 0.62 if k == 0 else 0.42, 0.02)
+		bm2.size = Vector3(0.04, 0.34 if k == 0 else 0.24, 0.02)
 		h.mesh = bm2
 		h.material_override = rimat
-		h.position = Vector3(0, 0.31 if k == 0 else 0.21, 0.05)
+		h.position = Vector3(0, 0.17 if k == 0 else 0.12, 0.04)
 		root.add_child(h)
 		hands.append(h)
 	var pivot := Node3D.new()
@@ -902,7 +902,8 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	_screen_flash(Color(1.0, 0.9, 0.6))
 
 func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
-	# one gate behind the caster, one over the enemy, a beam crosses between them
+	# a small gate at the casting hand and a second one at the guardian, with the
+	# beam running between them and on through the guardian's body
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(col.r, col.g, col.b, 0.75)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -911,6 +912,9 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 	mat.emission_energy_multiplier = 3.5
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var p0 := from + Vector3(0.50, -0.05, -0.60)
+	var p1 := at + Vector3(0.0, 0.55, 0.85)
+	var dir := (p1 - p0).normalized()
 	var gates: Array = []
 	for k in 2:
 		var g := MeshInstance3D.new()
@@ -920,42 +924,42 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 		tm.rings = 28
 		g.mesh = tm
 		g.material_override = mat
-		g.position = (from + Vector3(-1.75, -0.15, 0.15)) if k == 0 else (at + Vector3(0, 2.75, 0))
-		g.rotation_degrees = Vector3(90, 0, 0) if k == 0 else Vector3(0, 0, 0)
-		g.scale = Vector3(0.7, 0.7, 0.7)
+		g.position = p0 if k == 0 else p1
 		add_child(g)
+		g.look_at(g.position + dir, Vector3.UP)
+		g.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		var s0 := 0.42 if k == 0 else 0.70
+		g.scale = Vector3(s0, s0, s0)
 		gates.append(g)
 		var tw := create_tween()
-		tw.tween_property(g, "scale", Vector3(0.95, 0.95, 0.95), 0.18)
+		tw.tween_property(g, "scale", Vector3(s0 * 1.15, s0 * 1.15, s0 * 1.15), 0.16)
 		tw.tween_interval(0.55)
 		tw.tween_property(g, "scale", Vector3(0.05, 0.05, 0.05), 0.25)
 		tw.tween_callback(g.queue_free)
-	var a0: Vector3 = gates[0].position
-	var a1: Vector3 = gates[1].position
 	var pieces: Array = []
-	for i in 7:
-		var p0 := a0.lerp(a1, float(i) / 7.0)
-		var p1 := a0.lerp(a1, float(i + 1) / 7.0)
-		p1 += Vector3(randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(-0.25, 0.25))
-		var m := _seg(p0, p1, 0.09, mat)
+	for i in 8:
+		var q0 := p0.lerp(p1, float(i) / 8.0)
+		var q1 := p0.lerp(p1, float(i + 1) / 8.0)
+		q1 += Vector3(randf_range(-0.12, 0.12), randf_range(-0.12, 0.12), randf_range(-0.12, 0.12))
+		var m := _seg(q0, q1, 0.085, mat)
 		m.visible = false
 		pieces.append(m)
 	var seq := create_tween()
-	seq.tween_interval(0.12)
+	seq.tween_interval(0.10)
 	for m in pieces:
 		seq.tween_callback(func(): m.visible = true)
-	seq.tween_interval(0.30)
+	seq.tween_interval(0.28)
 	seq.tween_callback(func():
 		for m in pieces:
 			m.queue_free())
-	# beam exits the upper gate straight down onto the enemy
-	var fall := _seg(a1, at + Vector3(0, 1.1, 0), 0.11, mat)
-	fall.visible = false
-	var ftw := create_tween()
-	ftw.tween_interval(0.42)
-	ftw.tween_callback(func(): fall.visible = true)
-	ftw.tween_interval(0.45)
-	ftw.tween_callback(func(): fall.queue_free())
+	# the beam carries on past the second gate into the guardian
+	var through := _seg(p1, at + Vector3(0, 0.95, -0.30), 0.10, mat)
+	through.visible = false
+	var ttw := create_tween()
+	ttw.tween_interval(0.40)
+	ttw.tween_callback(func(): through.visible = true)
+	ttw.tween_interval(0.45)
+	ttw.tween_callback(func(): through.queue_free())
 	_burst(at + Vector3(0, 1.0, 0), col)
 	_screen_flash(col)
 
