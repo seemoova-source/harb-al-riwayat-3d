@@ -36,3 +36,14 @@
   so the front shot is at z=-4.0.
 - Next: real armour shapes (tapered, layered, bevelled) or use hero_gen.glb as the costume reference;
   face texture already anime; keep cel + outline + red rim.
+
+## 01:16 — next-session plan (agent)
+- No Blender and no bpy wheel for this Python (pip install bpy -> no matching distribution), so no
+  automatic bone-heat weights. Auto-rigging the generated mesh needs HF UniRig (quota) or Mixamo (Adobe account).
+- Two candidate paths for the next session:
+  A) Costume on the rigged anime mesh: replace box/cone plates with real geometry built from SurfaceTool
+     (curved shoulder plates, a draped cloak with subdivisions, layered feather quads with alpha), keep
+     cel + outline + red rim. This is the parent's chosen route.
+  B) If an HF token arrives: Hunyuan3D-2 textured pass -> UniRig -> rename bones to the Mixamo set ->
+     retarget3d.gd default MAP. Mesh must be decimated (421k faces is too heavy for mobile).
+- Known-good facts: anime_hero.glb height 1.73 m -> scale 1.04 for 1.8 m; model faces -Z; retarget pairs=52.

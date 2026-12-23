@@ -267,7 +267,7 @@ func _dress(skel: Skeleton3D) -> void:
 	skel.force_update_all_bone_transforms()
 	var black := Color(0.09, 0.09, 0.11)
 	var steel := Color(0.19, 0.19, 0.23)
-	var crimson := Color(0.55, 0.045, 0.075)
+	var crimson := Color(0.34, 0.028, 0.05)
 	var glow := _glowmat(Color(0.95, 0.10, 0.06))
 	var hh := _bpos(skel, "Head").y
 
@@ -308,12 +308,12 @@ func _dress(skel: Skeleton3D) -> void:
 	_attach_at(skel, "Hips", coat, hips + Vector3(0, -0.28, -0.02), Vector3.ZERO)
 
 	# wings
-	var root := Vector3(0, hh - 0.42, -0.20)
+	var root := Vector3(0, hh - 0.40, -0.16)
 	for side in [-1.0, 1.0]:
 		for i in 8:
-			var a := deg_to_rad(32.0 + float(i) * 7.0)
+			var a := deg_to_rad(10.0 + float(i) * 8.0)
 			var ln: float = 0.62 - float(i) * 0.045
-			var dirv := Vector3(side * cos(a) * 0.85, sin(a), -0.55).normalized()
+			var dirv := Vector3(side * cos(a) * 0.75, sin(a) * 0.75, -0.95).normalized()
 			var x := dirv.cross(Vector3(0, 0, 1)).normalized()
 			var zz := x.cross(dirv).normalized()
 			var bs := Basis(x, dirv, zz)
