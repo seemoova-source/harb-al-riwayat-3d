@@ -20,3 +20,19 @@
 - Material names in hero glb: MI_Ranger, MI_Regular_Male, MI_Hair_1, MI_Eyes, ScarfCloth (crimson), CapeCloth, Steel, Grip.
 - Bones: root, pelvis, spine_01..03, neck_01, head, clavicle/upperarm/lowerarm/hand _l/_r, thigh/calf/foot/ball _l/_r.
 - Preview scenes run headless: `xvfb-run -a $GODOT --fixed-fps 30 --write-movie /tmp/x.avi --path godot <Scene>.tscn`, ~15s for 3s.
+
+## 2026-12-24 01:15 — route B status (agent)
+- CC0 avatar source (broadside2037) REJECTED by parent: "cartoon kids, not anime hero".
+- Hunyuan3D-2 on HF: image->3D WORKS (concept -> 1 mesh, silhouette matches: hood, long cloak, sword).
+  White mesh 421k faces, 7 s. Textured pass + UniRig BLOCKED: anonymous ZeroGPU quota exhausted
+  ("exceeded your ZeroGPU runs limit. Authenticate with a Hugging Face token"). No HF token in vault.
+  Parent will ask Hamdy for a free HF token for the morning report; if it arrives, resume generated-mesh route.
+- Current alternative route (per parent): anime base mesh (assets/models/anime_hero.glb, CC0 broadside,
+  Mixamo bone names -> retarget3d.gd default MAP works unchanged, 52 pairs, Idle plays) scaled to 1.8 m,
+  plus procedural armour. Toon: shaders/toon_tex.gdshader (samples the model's own albedo, bands + rim),
+  outline: shaders/outline.gdshader. Preview scene: AnimeHeroPreview.tscn + scripts/anime_hero_preview.gd.
+- What reads badly so far: box/cone plates look like cardboard; feather fan reads as a peacock tail;
+  crimson cone coat reads as a red skirt. Face/eyes are good (VRM albedo). Camera: model faces -Z,
+  so the front shot is at z=-4.0.
+- Next: real armour shapes (tapered, layered, bevelled) or use hero_gen.glb as the costume reference;
+  face texture already anime; keep cel + outline + red rim.

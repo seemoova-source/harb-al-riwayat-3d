@@ -6,9 +6,9 @@ extends Node3D
 var cam: Camera3D
 var t := 0.0
 var shots := [
-	Vector3(0.0, 0.88, -3.35),
-	Vector3(3.35, 0.88, 0.0),
-	Vector3(0.0, 0.88, 3.35),
+	Vector3(0.0, 0.95, -4.0),
+	Vector3(4.0, 0.95, 0.0),
+	Vector3(0.0, 0.95, 4.0),
 ]
 
 func _toon(col: Color, rim: float = 0.45) -> ShaderMaterial:
@@ -126,6 +126,18 @@ func _ready() -> void:
 	var scene: PackedScene = load("res://assets/models/anime_hero.glb")
 	var hero := scene.instantiate()
 	add_child(hero)
+	var aabb := AABB()
+	var first := true
+	for mi in _meshes(hero):
+		var mm := mi as MeshInstance3D
+		if mm.mesh == null:
+			continue
+		var b: AABB = mm.global_transform * mm.mesh.get_aabb()
+		aabb = b if first else aabb.merge(b)
+		first = false
+	print("HERO AABB ", aabb)
+	if aabb.size.y > 0.01:
+		hero.scale = Vector3.ONE * (1.8 / aabb.size.y)
 	var skel := _find_skel(hero)
 	if skel != null:
 		_setup_idle(hero, skel)
@@ -178,7 +190,7 @@ func _ready() -> void:
 	cam.fov = 33.0
 	cam.position = shots[0]
 	add_child(cam)
-	cam.look_at(Vector3(0, 0.88, 0))
+	cam.look_at(Vector3(0, 0.95, 0))
 
 
 func _setup_idle(hero: Node3D, skel: Skeleton3D) -> void:
@@ -280,13 +292,28 @@ func _dress(skel: Skeleton3D) -> void:
 
 	# crimson scarf at the neck and a glow line down the chest
 	_attach_at(skel, "Neck", _plate(Vector3(0.24, 0.09, 0.21), crimson, 0.3), Vector3(0, hh - 0.20, 0.0), Vector3.ZERO)
+	# chest plate and crimson coat
+	_attach_at(skel, "Spine2", _plate(Vector3(0.26, 0.24, 0.18), black, 0.55), Vector3(0, hh - 0.36, 0.01), Vector3.ZERO)
+	var hips := _bpos(skel, "Hips")
+	var coat := MeshInstance3D.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.20
+	cy.bottom_radius = 0.34
+	cy.height = 0.62
+	cy.radial_segments = 12
+	cy.cap_top = false
+	cy.cap_bottom = false
+	coat.mesh = cy
+	coat.material_override = _toon(crimson, 0.3)
+	_attach_at(skel, "Hips", coat, hips + Vector3(0, -0.28, -0.02), Vector3.ZERO)
+
 	# wings
-	var root := Vector3(0, hh - 0.30, -0.13)
+	var root := Vector3(0, hh - 0.42, -0.20)
 	for side in [-1.0, 1.0]:
 		for i in 8:
-			var a := deg_to_rad(-42.0 + float(i) * 13.0)
-			var ln: float = 0.78 - float(i) * 0.045
-			var dirv := Vector3(side * cos(a), sin(a) * 0.9 + 0.28, -0.42).normalized()
+			var a := deg_to_rad(32.0 + float(i) * 7.0)
+			var ln: float = 0.62 - float(i) * 0.045
+			var dirv := Vector3(side * cos(a) * 0.85, sin(a), -0.55).normalized()
 			var x := dirv.cross(Vector3(0, 0, 1)).normalized()
 			var zz := x.cross(dirv).normalized()
 			var bs := Basis(x, dirv, zz)
@@ -373,6 +400,6 @@ func _process(dt: float) -> void:
 	elif t >= 1.0:
 		idx = 1
 	cam.position = cam.position.lerp(shots[idx], minf(1.0, dt * 9.0))
-	cam.look_at(Vector3(0, 0.88, 0))
+	cam.look_at(Vector3(0, 0.95, 0))
 	if t >= 3.0:
 		get_tree().quit()
