@@ -12,6 +12,16 @@ const SPELLS := [
 	 "desc": "موجة صقيع تبطّئ العدو وتجمّد حركته لحظات.", "color": Color(0.45, 0.8, 1.0)},
 	{"id": "bolt", "name": "برق عهد الأبدية", "novel": "عهد الأبدية", "dmg": 38.0,
 	 "desc": "صاعقة تنزل من السماء على العدو مباشرة.", "color": Color(1.0, 0.95, 0.55)},
+	{"id": "shadow", "name": "زحّاف الظل", "novel": "قاتل الخلود", "dmg": 22.0,
+	 "desc": "أذرع ظل تنشقّ من الأرض وتمسك العدو وتمتصّه.", "color": Color(0.55, 0.30, 0.95)},
+	{"id": "silence", "name": "همسة الصمت", "novel": "وصف الصمت", "dmg": 16.0,
+	 "desc": "قبّة صمت تنطبق على العدو فيفقد صوته وحركته.", "color": Color(0.60, 0.66, 0.74)},
+	{"id": "song", "name": "غناء الكتاب", "novel": "إثار والكتاب الذي غنّى", "dmg": 20.0,
+	 "desc": "نغمات من الكتاب الغنّاء تلتف حوالين العدو وتنفجر.", "color": Color(1.0, 0.55, 0.78)},
+	{"id": "clock", "name": "توقّف الساعة", "novel": "حكاية نوح والهدهد", "dmg": 24.0,
+	 "desc": "ساعة السوق المسروق تلفّ العدو وتوقف وقته.", "color": Color(0.95, 0.80, 0.35)},
+	{"id": "gate", "name": "بوابة الأثير", "novel": "أغنية الأثير", "dmg": 32.0,
+	 "desc": "بوابتان تنفتحان ويعدّي الشعاع بينهم على العدو.", "color": Color(0.35, 0.95, 0.85)},
 ]
 
 var hero: Node3D
@@ -24,8 +34,8 @@ var cam: Camera3D
 var hud: CanvasLayer
 var hero_hp_bar: ProgressBar
 var boss_hp_bar: ProgressBar
-var boss_hp := 70.0
-var boss_hp_max := 70.0
+var boss_hp := 220.0
+var boss_hp_max := 220.0
 var hero_hp := 120.0
 var boss_slow := 0.0
 var boss_burn := 0.0
@@ -302,6 +312,29 @@ func _spawn_spell(s: Dictionary) -> void:
 			_sfx("res://assets/audio/spell_bolt.wav", to)
 			_bolt(to, col)
 			_damage_boss(float(s["dmg"]), col)
+		"shadow":
+			_sfx("res://assets/audio/hurt.wav", to, -6.0)
+			_shadow_tendrils(to, col)
+			boss_slow = 3.2
+			_damage_boss(float(s["dmg"]), col)
+		"silence":
+			_sfx("res://assets/audio/spell_frost.wav", to)
+			_silence_dome(to, col)
+			boss_slow = 2.6
+			_damage_boss(float(s["dmg"]), col)
+		"song":
+			_sfx("res://assets/audio/spell_fire.wav", from, -4.0)
+			_song_notes(from, to, col)
+			_damage_boss(float(s["dmg"]), col)
+		"clock":
+			_sfx("res://assets/audio/win.wav", to, -8.0)
+			_clock_freeze(to, col)
+			boss_slow = 3.6
+			_damage_boss(float(s["dmg"]), col)
+		"gate":
+			_sfx("res://assets/audio/spell_bolt.wav", from, -2.0)
+			_aether_gate(from, to, col)
+			_damage_boss(float(s["dmg"]), col)
 
 func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label: String) -> void:
 	var orb := MeshInstance3D.new()
@@ -550,6 +583,314 @@ func _ice_shards(at: Vector3, col: Color) -> void:
 		tw.tween_property(m, "scale", Vector3(0.01, 0.01, 0.01), 0.4)
 		tw.tween_callback(m.queue_free)
 
+func _shadow_tendrils(at: Vector3, col: Color) -> void:
+	# dark arms burst out of the ground around the enemy and hold it
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.88)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.9
+	rm.outer_radius = 1.05
+	rm.rings = 24
+	ring.mesh = rm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(col.r, col.g, col.b, 0.55)
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.emission_enabled = true
+	rmat.emission = col
+	rmat.emission_energy_multiplier = 2.0
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = rmat
+	ring.position = at + Vector3(0, 0.06, 0)
+	add_child(ring)
+	var rtw := create_tween()
+	rtw.tween_property(ring, "scale", Vector3(2.4, 2.4, 2.4), 0.45)
+	rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.6)
+	rtw.tween_callback(ring.queue_free)
+	for i in 9:
+		var root := Node3D.new()
+		add_child(root)
+		var ang := TAU * float(i) / 9.0 + randf_range(-0.18, 0.18)
+		var rad := randf_range(0.65, 1.45)
+		root.position = at + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		root.rotation_degrees = Vector3(0, rad_to_deg(ang) + 90.0, 0)
+		var h := randf_range(1.2, 2.0)
+		var m := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.02
+		cm.bottom_radius = randf_range(0.10, 0.20)
+		cm.height = h
+		cm.radial_segments = 6
+		m.mesh = cm
+		m.material_override = mat
+		m.position = Vector3(0, -h * 0.5, 0)
+		root.add_child(m)
+		var tw := create_tween()
+		tw.tween_property(m, "position:y", h * 0.40, 0.20)
+		tw.parallel().tween_property(root, "rotation_degrees:x", randf_range(-34.0, 34.0), 0.24)
+		tw.tween_interval(1.2)
+		tw.tween_property(m, "position:y", -h * 0.5, 0.35)
+		tw.tween_callback(root.queue_free)
+	_screen_flash(col)
+
+func _silence_dome(at: Vector3, col: Color) -> void:
+	# a grey dome drops over the enemy and squeezes shut
+	var dome := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.85
+	sm.height = 3.7
+	sm.is_hemisphere = true
+	sm.radial_segments = 20
+	sm.rings = 8
+	dome.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.14, 0.14, 0.19, 0.34)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.55
+	dome.material_override = mat
+	dome.position = at
+	dome.scale = Vector3(1.25, 1.25, 1.25)
+	add_child(dome)
+	var tw := create_tween()
+	tw.tween_property(dome, "scale", Vector3(0.10, 0.10, 0.10), 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.55)
+	tw.tween_callback(dome.queue_free)
+	# three quiet rings collapsing inward
+	for k in 3:
+		var rr := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.5
+		tm.outer_radius = 1.58
+		tm.rings = 28
+		rr.mesh = tm
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color(col.r, col.g, col.b, 0.5)
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.emission_enabled = true
+		rmat.emission = col
+		rmat.emission_energy_multiplier = 1.2
+		rr.material_override = rmat
+		rr.position = at + Vector3(0, 0.4 + float(k) * 0.75, 0)
+		add_child(rr)
+		var rtw := create_tween()
+		rtw.tween_interval(0.08 * float(k))
+		rtw.tween_property(rr, "scale", Vector3(0.06, 0.06, 0.06), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.5)
+		rtw.tween_callback(rr.queue_free)
+	_screen_flash(Color(0.7, 0.75, 0.8))
+
+func _song_notes(from: Vector3, at: Vector3, col: Color) -> void:
+	# note glyphs spiral from the caster into the enemy, then burst into rings
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 4.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	for i in 12:
+		var n := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.20, 0.28)
+		n.mesh = qm
+		n.material_override = mat
+		add_child(n)
+		n.position = from + Vector3(randf_range(-0.3, 0.3), randf_range(-0.2, 0.4), 0)
+		var mid := from.lerp(at, 0.5) + Vector3(randf_range(-0.9, 0.9), randf_range(0.4, 1.5), randf_range(-0.6, 0.6))
+		var tw := create_tween()
+		tw.tween_interval(0.035 * float(i))
+		tw.tween_property(n, "position", mid, 0.26)
+		tw.tween_property(n, "position", at + Vector3(randf_range(-0.3, 0.3), randf_range(0.3, 1.4), randf_range(-0.3, 0.3)), 0.30)
+		tw.tween_callback(n.queue_free)
+		var st := create_tween()
+		st.tween_interval(0.035 * float(i) + 0.5)
+		st.tween_property(n, "scale", Vector3(1.9, 1.9, 1.9), 0.18)
+	for k in 3:
+		var rr := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.35
+		tm.outer_radius = 0.46
+		tm.rings = 24
+		rr.mesh = tm
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color(col.r, col.g, col.b, 0.75)
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.emission_enabled = true
+		rmat.emission = col
+		rmat.emission_energy_multiplier = 2.5
+		rr.material_override = rmat
+		rr.position = at + Vector3(0, 1.0, 0)
+		add_child(rr)
+		var rtw := create_tween()
+		rtw.tween_interval(0.55 + 0.12 * float(k))
+		rtw.tween_property(rr, "scale", Vector3(5.0, 5.0, 5.0), 0.45)
+		rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.45)
+		rtw.tween_callback(rr.queue_free)
+
+func _clock_freeze(at: Vector3, col: Color) -> void:
+	# a clock face hangs over the enemy; the hands spin and its time stops
+	var root := Node3D.new()
+	add_child(root)
+	root.position = at + Vector3(0, 2.35, 0)
+	var face := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.05
+	cm.bottom_radius = 1.05
+	cm.height = 0.05
+	cm.radial_segments = 32
+	face.mesh = cm
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.10, 0.09, 0.07, 0.85)
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.emission_enabled = true
+	fmat.emission = col
+	fmat.emission_energy_multiplier = 0.8
+	face.material_override = fmat
+	face.rotation_degrees = Vector3(90, 0, 0)
+	root.add_child(face)
+	var rim := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.02
+	tm.outer_radius = 1.12
+	tm.rings = 32
+	rim.mesh = tm
+	var rimat := StandardMaterial3D.new()
+	rimat.albedo_color = col
+	rimat.emission_enabled = true
+	rimat.emission = col
+	rimat.emission_energy_multiplier = 3.0
+	rimat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rim.material_override = rimat
+	rim.rotation_degrees = Vector3(90, 0, 0)
+	root.add_child(rim)
+	for k in 12:
+		var tick := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.035, 0.16, 0.02)
+		tick.mesh = bm
+		tick.material_override = rimat
+		var a := TAU * float(k) / 12.0
+		tick.position = Vector3(cos(a) * 0.88, sin(a) * 0.88, 0.0)
+		tick.rotation_degrees = Vector3(0, 0, rad_to_deg(a) - 90.0)
+		root.add_child(tick)
+	var hands: Array = []
+	for k in 2:
+		var h := MeshInstance3D.new()
+		var bm2 := BoxMesh.new()
+		bm2.size = Vector3(0.06, 0.62 if k == 0 else 0.42, 0.02)
+		h.mesh = bm2
+		h.material_override = rimat
+		h.position = Vector3(0, 0.31 if k == 0 else 0.21, 0.05)
+		root.add_child(h)
+		hands.append(h)
+	var pivot := Node3D.new()
+	root.add_child(pivot)
+	for h in hands:
+		root.remove_child(h)
+		pivot.add_child(h)
+	var spin := create_tween()
+	spin.tween_property(pivot, "rotation_degrees:z", -1080.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var fade := create_tween()
+	fade.tween_interval(1.1)
+	fade.tween_property(fmat, "albedo_color:a", 0.0, 0.5)
+	fade.parallel().tween_property(rimat, "albedo_color:a", 0.0, 0.5)
+	fade.parallel().tween_property(root, "scale", Vector3(0.2, 0.2, 0.2), 0.5)
+	fade.tween_callback(root.queue_free)
+	# the enemy is held: frozen bands drop over it
+	for k in 3:
+		var band := MeshInstance3D.new()
+		var bt := TorusMesh.new()
+		bt.inner_radius = 0.72
+		bt.outer_radius = 0.80
+		bt.rings = 26
+		band.mesh = bt
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color(col.r, col.g, col.b, 0.55)
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmat.emission_enabled = true
+		bmat.emission = col
+		bmat.emission_energy_multiplier = 2.0
+		band.material_override = bmat
+		band.position = at + Vector3(0, 0.55 + 0.55 * float(k), 0)
+		band.rotation_degrees = Vector3(90, 0, 0)
+		add_child(band)
+		var btw := create_tween()
+		btw.tween_interval(0.12 * float(k))
+		btw.tween_property(band, "position:y", at.y + 2.2, 0.7)
+		btw.parallel().tween_property(bmat, "albedo_color:a", 0.0, 0.7)
+		btw.tween_callback(band.queue_free)
+	_screen_flash(Color(1.0, 0.9, 0.6))
+
+func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
+	# one gate behind the caster, one over the enemy, a beam crosses between them
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.75)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 3.5
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var gates: Array = []
+	for k in 2:
+		var g := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.55
+		tm.outer_radius = 0.78
+		tm.rings = 28
+		g.mesh = tm
+		g.material_override = mat
+		g.position = (from + Vector3(-0.9, 0.2, 0.5)) if k == 0 else (at + Vector3(0, 3.1, 0))
+		g.rotation_degrees = Vector3(90, 0, 0) if k == 0 else Vector3(0, 0, 0)
+		add_child(g)
+		gates.append(g)
+		var tw := create_tween()
+		tw.tween_property(g, "scale", Vector3(1.25, 1.25, 1.25), 0.18)
+		tw.tween_interval(0.55)
+		tw.tween_property(g, "scale", Vector3(0.05, 0.05, 0.05), 0.25)
+		tw.tween_callback(g.queue_free)
+	var a0: Vector3 = gates[0].position
+	var a1: Vector3 = gates[1].position
+	var pieces: Array = []
+	for i in 7:
+		var p0 := a0.lerp(a1, float(i) / 7.0)
+		var p1 := a0.lerp(a1, float(i + 1) / 7.0)
+		p1 += Vector3(randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(-0.25, 0.25))
+		var m := _seg(p0, p1, 0.14, mat)
+		m.visible = false
+		pieces.append(m)
+	var seq := create_tween()
+	seq.tween_interval(0.12)
+	for m in pieces:
+		seq.tween_callback(func(): m.visible = true)
+	seq.tween_interval(0.30)
+	seq.tween_callback(func():
+		for m in pieces:
+			m.queue_free())
+	# beam exits the upper gate straight down onto the enemy
+	var fall := _seg(a1, at + Vector3(0, 1.1, 0), 0.17, mat)
+	fall.visible = false
+	var ftw := create_tween()
+	ftw.tween_interval(0.42)
+	ftw.tween_callback(func(): fall.visible = true)
+	ftw.tween_interval(0.45)
+	ftw.tween_callback(func(): fall.queue_free())
+	_burst(at + Vector3(0, 1.0, 0), col)
+	_screen_flash(col)
+
 func _seg(a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -588,10 +929,10 @@ func _bolt(at: Vector3, col: Color) -> void:
 			p += Vector3(randf_range(-1.3, 1.3), randf_range(-0.2, 0.2), randf_range(-1.3, 1.3))
 		pts.append(p)
 	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color(0.70, 0.86, 1.0, 0.11)
+	glow.albedo_color = Color(0.70, 0.86, 1.0, 0.055)
 	glow.emission_enabled = true
 	glow.emission = Color(0.60, 0.80, 1.0)
-	glow.emission_energy_multiplier = 1.6
+	glow.emission_energy_multiplier = 0.8
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
