@@ -24,6 +24,19 @@ const SPELLS := [
 	 "desc": "بوابتان تنفتحان ويعدّي الشعاع بينهم على العدو.", "color": Color(0.35, 0.95, 0.85)},
 ]
 
+const DEMO_ORDER := ["fire", "shadow", "frost", "song", "bolt", "silence", "gate", "clock"]
+
+const CAST := {
+	"fire": {"clip": "Spell_Simple_Shoot", "pitch": 1.00},
+	"frost": {"clip": "Spell_Simple_Enter", "pitch": 0.88},
+	"bolt": {"clip": "Spell_Simple_Exit", "pitch": 1.18},
+	"shadow": {"clip": "Push_Loop", "pitch": 0.62},
+	"silence": {"clip": "Spell_Simple_Idle_Loop", "pitch": 0.50},
+	"song": {"clip": "Dance_Loop", "pitch": 1.55},
+	"clock": {"clip": "Interact", "pitch": 0.80},
+	"gate": {"clip": "Spell_Simple_Shoot", "pitch": 1.38},
+}
+
 var hero: Node3D
 var hero_skel: Skeleton3D
 var src_skel: Skeleton3D
@@ -60,6 +73,8 @@ var flash: ColorRect
 var wide := 0.0
 var closeup := false
 var book_now := false
+var book_shown := false
+var caption: Label
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -228,6 +243,18 @@ func _build_hud() -> void:
 	book.pressed.connect(toggle_book)
 	hud.add_child(book)
 
+	# caption that names the spell being cast
+	caption = Label.new()
+	caption.text = ""
+	caption.position = Vector2(0, 86)
+	caption.size = Vector2(1280, 46)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_theme_font_size_override("font_size", 30)
+	caption.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	caption.add_theme_constant_override("outline_size", 8)
+	caption.modulate = Color(1, 1, 1, 0)
+	hud.add_child(caption)
+
 func _build_book() -> void:
 	book_panel = ColorRect.new()
 	book_panel.color = Color(0.06, 0.05, 0.09, 0.92)
@@ -278,6 +305,15 @@ func _play(clip: String) -> void:
 	src_ap.play(clip)
 	src_ap.seek(0.0, true)
 
+func _show_caption(spell_name: String, novel: String, col: Color) -> void:
+	if caption == null:
+		return
+	caption.text = spell_name + "   —   " + novel
+	caption.modulate = Color(col.r, col.g, col.b, 1.0)
+	var tw := create_tween()
+	tw.tween_interval(1.7)
+	tw.tween_property(caption, "modulate:a", 0.0, 0.5)
+
 func _face_boss() -> void:
 	if hero == null or boss == null:
 		return
@@ -308,10 +344,12 @@ func cast_spell(id: String) -> void:
 	state = "cast"
 	wide = 1.0
 	pending_spell = id
-	_play("Spell_Simple_Shoot")
+	var cs: Dictionary = CAST.get(id, {})
+	_play(str(cs.get("clip", "Spell_Simple_Shoot")))
 	await get_tree().create_timer(0.35).timeout
 	for s in SPELLS:
 		if str(s["id"]) == id:
+			_show_caption(str(s["name"]), str(s["novel"]), s["color"])
 			_spawn_spell(s)
 			cd[id] = 4.0
 	await get_tree().create_timer(0.75).timeout
@@ -326,39 +364,39 @@ func _spawn_spell(s: Dictionary) -> void:
 	var to := boss.position + Vector3(0, 1.1, 0)
 	match id:
 		"fire":
-			_sfx("res://assets/audio/spell_fire.wav", from)
+			_sfx("res://assets/audio/spell_fire.wav", from, 0.0, 1.00)
 			_projectile(from, to, col, 1.9, str(s["name"]))
 		"frost":
-			_sfx("res://assets/audio/spell_frost.wav", from)
+			_sfx("res://assets/audio/spell_frost.wav", from, 0.0, 0.88)
 			_cone(from, col)
 			_ice_shards(to, col)
 			boss_slow = 3.0
 			_damage_boss(float(s["dmg"]), col)
 		"bolt":
-			_sfx("res://assets/audio/spell_bolt.wav", to)
+			_sfx("res://assets/audio/spell_bolt.wav", to, 0.0, 1.18)
 			_bolt(to, col)
 			_damage_boss(float(s["dmg"]), col)
 		"shadow":
-			_sfx("res://assets/audio/hurt.wav", to, -6.0)
+			_sfx("res://assets/audio/hurt.wav", to, -6.0, 0.62)
 			_shadow_tendrils(to, col)
 			boss_slow = 3.2
 			_damage_boss(float(s["dmg"]), col)
 		"silence":
-			_sfx("res://assets/audio/spell_frost.wav", to)
+			_sfx("res://assets/audio/spell_frost.wav", to, 0.0, 0.50)
 			_silence_dome(to, col)
 			boss_slow = 2.6
 			_damage_boss(float(s["dmg"]), col)
 		"song":
-			_sfx("res://assets/audio/spell_fire.wav", from, -4.0)
+			_sfx("res://assets/audio/spell_fire.wav", from, -4.0, 1.55)
 			_song_notes(from, to, col)
 			_damage_boss(float(s["dmg"]), col)
 		"clock":
-			_sfx("res://assets/audio/win.wav", to, -8.0)
+			_sfx("res://assets/audio/win.wav", to, -8.0, 0.80)
 			_clock_freeze(to, col)
 			boss_slow = 3.6
 			_damage_boss(float(s["dmg"]), col)
 		"gate":
-			_sfx("res://assets/audio/spell_bolt.wav", from, -2.0)
+			_sfx("res://assets/audio/spell_bolt.wav", from, -2.0, 1.38)
 			_aether_gate(from, to, col)
 			_damage_boss(float(s["dmg"]), col)
 
@@ -727,8 +765,11 @@ func _song_notes(from: Vector3, at: Vector3, col: Color) -> void:
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	for i in 12:
 		var n := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.20, 0.28)
+		var qm := SphereMesh.new()
+		qm.radius = 0.10
+		qm.height = 0.24
+		qm.radial_segments = 4
+		qm.rings = 2
 		n.mesh = qm
 		n.material_override = mat
 		add_child(n)
@@ -769,11 +810,11 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	# a clock face hangs over the enemy; the hands spin and its time stops
 	var root := Node3D.new()
 	add_child(root)
-	root.position = at + Vector3(0, 2.35, 0)
+	root.position = at + Vector3(0, 1.85, 0)
 	var face := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 1.05
-	cm.bottom_radius = 1.05
+	cm.top_radius = 0.78
+	cm.bottom_radius = 0.78
 	cm.height = 0.05
 	cm.radial_segments = 32
 	face.mesh = cm
@@ -788,8 +829,8 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	root.add_child(face)
 	var rim := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 1.02
-	tm.outer_radius = 1.12
+	tm.inner_radius = 0.75
+	tm.outer_radius = 0.84
 	tm.rings = 32
 	rim.mesh = tm
 	var rimat := StandardMaterial3D.new()
@@ -808,7 +849,7 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 		tick.mesh = bm
 		tick.material_override = rimat
 		var a := TAU * float(k) / 12.0
-		tick.position = Vector3(cos(a) * 0.88, sin(a) * 0.88, 0.0)
+		tick.position = Vector3(cos(a) * 0.64, sin(a) * 0.64, 0.0)
 		tick.rotation_degrees = Vector3(0, 0, rad_to_deg(a) - 90.0)
 		root.add_child(tick)
 	var hands: Array = []
@@ -879,12 +920,13 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 		tm.rings = 28
 		g.mesh = tm
 		g.material_override = mat
-		g.position = (from + Vector3(-0.9, 0.2, 0.5)) if k == 0 else (at + Vector3(0, 3.1, 0))
+		g.position = (from + Vector3(-1.75, -0.15, 0.15)) if k == 0 else (at + Vector3(0, 2.75, 0))
 		g.rotation_degrees = Vector3(90, 0, 0) if k == 0 else Vector3(0, 0, 0)
+		g.scale = Vector3(0.7, 0.7, 0.7)
 		add_child(g)
 		gates.append(g)
 		var tw := create_tween()
-		tw.tween_property(g, "scale", Vector3(1.25, 1.25, 1.25), 0.18)
+		tw.tween_property(g, "scale", Vector3(0.95, 0.95, 0.95), 0.18)
 		tw.tween_interval(0.55)
 		tw.tween_property(g, "scale", Vector3(0.05, 0.05, 0.05), 0.25)
 		tw.tween_callback(g.queue_free)
@@ -895,7 +937,7 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 		var p0 := a0.lerp(a1, float(i) / 7.0)
 		var p1 := a0.lerp(a1, float(i + 1) / 7.0)
 		p1 += Vector3(randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(-0.25, 0.25))
-		var m := _seg(p0, p1, 0.14, mat)
+		var m := _seg(p0, p1, 0.09, mat)
 		m.visible = false
 		pieces.append(m)
 	var seq := create_tween()
@@ -907,7 +949,7 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 		for m in pieces:
 			m.queue_free())
 	# beam exits the upper gate straight down onto the enemy
-	var fall := _seg(a1, at + Vector3(0, 1.1, 0), 0.17, mat)
+	var fall := _seg(a1, at + Vector3(0, 1.1, 0), 0.11, mat)
 	fall.visible = false
 	var ftw := create_tween()
 	ftw.tween_interval(0.42)
@@ -1004,13 +1046,14 @@ func _screen_flash(col: Color) -> void:
 	var tw := create_tween()
 	tw.tween_property(flash, "color:a", 0.0, 0.28)
 
-func _sfx(path: String, at: Vector3, db: float = 0.0) -> void:
+func _sfx(path: String, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
 	var st: AudioStream = load(path)
 	if st == null:
 		print("MISSING SFX ", path)
 		return
 	var pl := AudioStreamPlayer3D.new()
 	pl.stream = st
+	pl.pitch_scale = pitch
 	pl.unit_size = 9.0
 	pl.max_distance = 45.0
 	pl.volume_db = db
@@ -1070,34 +1113,32 @@ func _process(dt: float) -> void:
 
 func _demo_step(dt: float) -> void:
 	demo_t += dt
-	if demo_t < 3.0:
+	if demo_t < 2.0:
 		_play_walk(1.0)
-	elif demo_t < 4.0:
+	elif demo_t < 2.9:
 		_play_walk(0.0)
 		if not cd.has("atk"):
 			cd["atk"] = 1.0
 			_attack()
-	elif demo_t < 6.4:
-		if not cd.has("fire"):
-			cast_spell("fire")
-	elif demo_t < 7.6:
+	elif demo_t < 3.0:
 		_play_walk(0.0)
-	elif demo_t < 8.6:
-		if not cd.has("frost"):
-			cast_spell("frost")
-	elif demo_t < 10.6:
-		_play_walk(0.0)
-	elif demo_t < 11.4:
-		if not cd.has("bolt"):
-			cast_spell("bolt")
-	elif demo_t < 13.0:
-		_play_walk(0.0)
-	elif demo_t < 14.2:
-		if not spellbook_open:
-			toggle_book()
 	else:
-		if spellbook_open and demo_t > 17.2:
-			toggle_book()
+		var slot := int((demo_t - 3.0) / 2.9)
+		if slot < DEMO_ORDER.size():
+			_play_walk(0.0)
+			var sid := str(DEMO_ORDER[slot])
+			if not cd.has(sid):
+				cast_spell(sid)
+		elif demo_t < demo_len - 2.0:
+			_play_walk(0.0)
+		elif demo_t < demo_len - 0.7:
+			if not book_shown:
+				book_shown = true
+				toggle_book()
+		else:
+			if book_shown:
+				book_shown = false
+				toggle_book()
 	if demo_t > demo_len:
 		get_tree().quit()
 
