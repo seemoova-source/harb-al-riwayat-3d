@@ -50,6 +50,7 @@ var boss_hp_bar: ProgressBar
 var boss_hp := 220.0
 var boss_hp_max := 220.0
 var hero_hp := 120.0
+var hero_hp_max := 120.0
 var boss_slow := 0.0
 var boss_burn := 0.0
 var spellbook_open := false
@@ -106,6 +107,7 @@ func _ready() -> void:
 		elif a == "--touchtest":
 			touch_test = true
 	_build_world()
+	_big_floor()
 	_build_hero()
 	_build_boss()
 	_build_camera()
@@ -119,6 +121,18 @@ func _ready() -> void:
 		_run_touch_test()
 	if demo:
 		set_process(true)
+
+func _big_floor() -> void:
+	var g := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(70, 70)
+	g.mesh = pm
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.34, 0.25, 0.17)
+	gm.roughness = 1.0
+	g.material_override = gm
+	g.position = Vector3(0, -0.08, 0)
+	add_child(g)
 
 func _build_world() -> void:
 	WadiBuild.build(self)
@@ -162,7 +176,7 @@ func _build_boss() -> void:
 	var bs: PackedScene = load("res://assets/models/boss_guardian.glb")
 	boss = bs.instantiate()
 	add_child(boss)
-	boss.position = Vector3(1.5, 0, -4.4)
+	boss.position = Vector3(1.5, 0, -9.0)
 	boss.rotation.y = PI
 	boss.scale = Vector3(1.42, 1.42, 1.42)
 	boss_base_y = boss.position.y
@@ -208,7 +222,7 @@ func _build_hud() -> void:
 	hud.add_child(top)
 
 	hero_hp_bar = ProgressBar.new()
-	hero_hp_bar.max_value = hero_hp
+	hero_hp_bar.max_value = hero_hp_max
 	hero_hp_bar.value = hero_hp
 	hero_hp_bar.size = Vector2(300, 22)
 	hero_hp_bar.position = Vector2(40, 26)
@@ -240,10 +254,15 @@ func _build_hud() -> void:
 	for s in SPELLS:
 		var b := Button.new()
 		b.text = str(s["name"])
-		b.custom_minimum_size = Vector2(140, 46)
-		b.size = Vector2(140, 46)
-		b.position = Vector2(985 + (bi / 4) * 148, 366 + (bi % 4) * 52)
-		b.add_theme_font_size_override("font_size", 15)
+		b.anchor_left = 1.0
+		b.anchor_right = 1.0
+		b.anchor_top = 1.0
+		b.anchor_bottom = 1.0
+		b.offset_left = -392.0 + float(bi / 4) * 196.0
+		b.offset_top = -352.0 + float(bi % 4) * 66.0
+		b.offset_right = b.offset_left + 184.0
+		b.offset_bottom = b.offset_top + 58.0
+		b.add_theme_font_size_override("font_size", 19)
 		b.modulate = s["color"]
 		var sid := str(s["id"])
 		b.pressed.connect(func(): cast_spell(sid))
@@ -252,15 +271,27 @@ func _build_hud() -> void:
 
 	var atk := Button.new()
 	atk.text = "اضرب"
-	atk.custom_minimum_size = Vector2(150, 70)
-	atk.position = Vector2(870, 600)
+	atk.anchor_left = 1.0
+	atk.anchor_right = 1.0
+	atk.anchor_top = 1.0
+	atk.anchor_bottom = 1.0
+	atk.offset_left = -232.0
+	atk.offset_top = -128.0
+	atk.offset_right = -32.0
+	atk.offset_bottom = -24.0
+	atk.add_theme_font_size_override("font_size", 28)
 	atk.pressed.connect(func(): _attack())
 	hud.add_child(atk)
 
 	var book := Button.new()
 	book.text = "كتاب التعاويذ"
-	book.custom_minimum_size = Vector2(170, 46)
-	book.position = Vector2(40, 600)
+	book.anchor_top = 1.0
+	book.anchor_bottom = 1.0
+	book.offset_left = 28.0
+	book.offset_top = -92.0
+	book.offset_right = 248.0
+	book.offset_bottom = -36.0
+	book.add_theme_font_size_override("font_size", 18)
 	book.pressed.connect(toggle_book)
 	hud.add_child(book)
 
@@ -1137,9 +1168,43 @@ func _sfx(path: String, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> voi
 	pl.finished.connect(pl.queue_free)
 	print("SFX ", path)
 
+func _dmg_number(amount: float, at: Vector3, col: Color) -> void:
+	var l := Label3D.new()
+	l.text = "-%d" % int(round(amount))
+	l.font_size = 88
+	l.outline_size = 26
+	l.modulate = col
+	l.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = at
+	add_child(l)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position", at + Vector3(0.0, 1.25, 0.0), 0.9)
+	tw.tween_property(l, "modulate", Color(col.r, col.g, col.b, 0.0), 0.9)
+	tw.chain().tween_callback(l.queue_free)
+
+func _hurt_hero(amount: float) -> void:
+	hero_hp = maxf(0.0, hero_hp - amount)
+	if hero_hp_bar != null:
+		hero_hp_bar.value = hero_hp
+	shake = 0.3
+	_sfx("res://assets/audio/hurt.wav", hero.position + Vector3(0, 1.2, 0))
+	_dmg_number(amount, hero.position + Vector3(0.0, 2.05, 0.0), Color(1.0, 0.35, 0.28))
+	if flash != null:
+		flash.color = Color(0.7, 0.0, 0.0, 0.30)
+		var tw := create_tween()
+		tw.tween_property(flash, "color", Color(0.7, 0.0, 0.0, 0.0), 0.4)
+	if hero_hp <= 0.0:
+		hero_hp = hero_hp_max
+		if hero_hp_bar != null:
+			hero_hp_bar.value = hero_hp
+
 func _damage_boss(amount: float, col: Color) -> void:
 	boss_hp = maxf(0.0, boss_hp - amount)
 	boss_hp_bar.value = boss_hp
+	_dmg_number(amount, boss.position + Vector3(0.0, 2.35, 0.0), col)
 	if boss and boss_hp > 0.0:
 		_sfx("res://assets/audio/hit.wav", boss.position + Vector3(0, 1.2, 0))
 		_boss_play("Hit_Chest")
@@ -1182,12 +1247,14 @@ func _process(dt: float) -> void:
 	var look := hero.position + Vector3(0.25, 1.18, -1.5)
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
+	if not demo:
+		_boss_ai(dt)
 	if not demo and hero and state == "idle":
 		if pad_vec.length() > 0.2:
 			var dir := Vector3(pad_vec.x, 0.0, pad_vec.y).normalized()
 			hero.position += dir * 3.0 * dt
-			hero.position.x = clampf(hero.position.x, -6.0, 6.0)
-			hero.position.z = clampf(hero.position.z, -3.0, 4.5)
+			hero.position.x = clampf(hero.position.x, -19.0, 19.0)
+			hero.position.z = clampf(hero.position.z, -16.0, 17.0)
 			hero.rotation.y = atan2(dir.x, dir.z)
 			if not walking:
 				walking = true
@@ -1230,6 +1297,55 @@ func _demo_step(dt: float) -> void:
 		get_tree().quit()
 
 var walking := false
+var boss_cd := 1.2
+var boss_speed := 1.55
+var boss_walking := false
+var boss_busy := false
+
+func _boss_clip(kind: String) -> String:
+	if boss_ap == null:
+		return "Idle"
+	for n in boss_ap.get_animation_list():
+		var ln := String(n).to_lower()
+		if kind == "walk" and (ln.contains("walk") or ln.contains("run")):
+			return String(n)
+		if kind == "attack" and (ln.contains("attack") or ln.contains("punch") or ln.contains("slash")):
+			return String(n)
+		if kind == "idle" and ln.contains("idle"):
+			return String(n)
+	return "Idle"
+
+func _boss_ai(dt: float) -> void:
+	if boss == null or hero == null or boss_hp <= 0.0 or boss_busy:
+		return
+	boss_cd = maxf(0.0, boss_cd - dt)
+	var to := hero.position - boss.position
+	to.y = 0.0
+	var dist := to.length()
+	if dist > 2.4:
+		var dir := to.normalized()
+		boss.position += dir * boss_speed * dt
+		boss.position.x = clampf(boss.position.x, -19.0, 19.0)
+		boss.position.z = clampf(boss.position.z, -16.0, 17.0)
+		boss.rotation.y = atan2(dir.x, dir.z)
+		if not boss_walking:
+			boss_walking = true
+			_boss_play(_boss_clip("walk"))
+	elif boss_cd <= 0.0:
+		boss_cd = 2.6
+		_boss_attack()
+
+func _boss_attack() -> void:
+	boss_busy = true
+	boss_walking = false
+	_boss_play(_boss_clip("attack"))
+	await get_tree().create_timer(0.55).timeout
+	if boss_hp > 0.0 and hero != null and hero.position.distance_to(boss.position) < 3.4:
+		_hurt_hero(9.0)
+	await get_tree().create_timer(0.75).timeout
+	boss_busy = false
+	if boss_hp > 0.0:
+		_boss_play(_boss_clip("idle"))
 
 func _play_walk(dir: float) -> void:
 	if dir > 0.0 and not walking:
