@@ -47,3 +47,12 @@
   B) If an HF token arrives: Hunyuan3D-2 textured pass -> UniRig -> rename bones to the Mixamo set ->
      retarget3d.gd default MAP. Mesh must be decimated (421k faces is too heavy for mobile).
 - Known-good facts: anime_hero.glb height 1.73 m -> scale 1.04 for 1.8 m; model faces -Z; retarget pairs=52.
+
+## 01:16 — what worked tonight (keep these)
+- shaders/shell.gdshader: second pass over the CLOTHES surface only (expand along normal 0.016 m,
+  matte black + red rim). Kills the streetwear print and turns the outfit into a dark suit without
+  modelling anything. Chain: toon_tex -> outline.next_pass -> shell. Face surface untouched.
+- Camera/scale facts: anime_hero.glb is 1.73 m tall (scale 1.04 for 1.8 m), faces -Z, front shot at z=-4.0.
+- Still weak: wings radiate as one fan from the spine (reads as a peacock); the crimson coat is a cone
+  (reads as a skirt). Next: two wing arms (3 segments up-out-back) with feathers hanging off each, and a
+  coat of two curved panels with a split, built with SurfaceTool instead of primitives.
