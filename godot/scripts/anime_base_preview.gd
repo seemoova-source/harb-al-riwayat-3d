@@ -6,9 +6,9 @@ extends Node3D
 var cam: Camera3D
 var t := 0.0
 var shots := [
-	Vector3(0.0, 1.05, 3.4),
-	Vector3(3.4, 1.05, 0.0),
-	Vector3(0.0, 1.05, -3.4),
+	Vector3(0.0, 1.02, 3.7),
+	Vector3(3.7, 1.02, 0.0),
+	Vector3(0.0, 1.02, -3.7),
 ]
 
 func _toon(col: Color, rim: float = 0.45) -> ShaderMaterial:
@@ -23,6 +23,47 @@ func _toon(col: Color, rim: float = 0.45) -> ShaderMaterial:
 	ol.set_shader_parameter("line_color", Color(0.02, 0.02, 0.03))
 	m.next_pass = ol
 	return m
+
+func _toon_tex(tex: Texture2D, tint: Color, rim := 0.35, glow := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/toon_tex.gdshader")
+	if tex != null:
+		m.set_shader_parameter("tex", tex)
+	else:
+		m.set_shader_parameter("tex", _flat_tex())
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("rim_amount", rim)
+	m.set_shader_parameter("rim_color", Color(0.95, 0.20, 0.12))
+	m.set_shader_parameter("glow", glow)
+	var ol := ShaderMaterial.new()
+	ol.shader = load("res://shaders/outline.gdshader")
+	ol.set_shader_parameter("width", 0.008)
+	ol.set_shader_parameter("line_color", Color(0.03, 0.02, 0.03))
+	m.next_pass = ol
+	return m
+
+func _flat_tex() -> ImageTexture:
+	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	img.fill(Color(1, 1, 1))
+	return ImageTexture.create_from_image(img)
+
+func _tint_for(name: String) -> Color:
+	var n := name.to_lower()
+	if n.contains("ranger") or n.contains("superhero"):
+		return Color(0.12, 0.12, 0.16)      # matte black armour
+	if n.contains("regular_male") or n.contains("skin"):
+		return Color(1.0, 0.93, 0.88)       # skin stays skin
+	if n.contains("hair"):
+		return Color(0.18, 0.14, 0.20)
+	if n.contains("eyes"):
+		return Color(1.0, 0.85, 0.80)
+	if n.contains("cape") or n.contains("scarf"):
+		return Color(0.92, 0.10, 0.12)       # crimson cloth
+	if n.contains("steel"):
+		return Color(0.30, 0.31, 0.36)
+	if n.contains("grip"):
+		return Color(0.85, 0.75, 0.65)
+	return Color(0.85, 0.85, 0.90)
 
 func _colour_for(name: String) -> Color:
 	var n := name.to_lower()
@@ -39,7 +80,7 @@ func _colour_for(name: String) -> Color:
 	if n.contains("grip"):
 		return Color(0.10, 0.08, 0.06)
 	if n.contains("ranger") or n.contains("male") or n.contains("superhero"):
-		return Color(0.13, 0.13, 0.16)
+		return Color(0.135, 0.135, 0.175)
 	return Color(0.30, 0.30, 0.34)
 
 
@@ -77,6 +118,9 @@ func _ready() -> void:
 	var scene: PackedScene = load("res://assets/models/hero_quat.glb")
 	var hero := scene.instantiate()
 	add_child(hero)
+	var skel := _find_skel(hero)
+	if skel != null:
+		pass # pose: rest A-pose for this stage shot
 	var ap := _find_ap(hero)
 	if ap != null:
 		var clips := ap.get_animation_list()
@@ -89,25 +133,116 @@ func _ready() -> void:
 		if pick == "" and clips.size() > 0:
 			pick = String(clips[0])
 		if pick != "":
-			ap.play(pick)
-			print("PLAYING: ", pick)
+			print("PLAYING(skipped for pose): ", pick)
 	for mi in _meshes(hero):
 		var m := mi as MeshInstance3D
-		var mat_name := ""
-		if m.mesh != null and m.mesh.get_surface_count() > 0:
-			var sm = m.mesh.surface_get_material(0)
-			if sm != null:
+		if m.mesh == null:
+			continue
+		for si in m.mesh.get_surface_count():
+			var sm = m.mesh.surface_get_material(si)
+			var mat_name := ""
+			var tex: Texture2D = null
+			if sm is StandardMaterial3D:
 				mat_name = sm.resource_name
-		if mat_name == "":
-			mat_name = m.name
-		m.material_override = _toon(_colour_for(mat_name))
+				tex = sm.albedo_texture
+			if mat_name == "":
+				mat_name = m.name
+			var g := 0.0
+			if mat_name.to_lower().contains("steel"):
+				g = 0.10
+			m.set_surface_override_material(si, _toon_tex(tex, _tint_for(mat_name), 0.45, g))
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+	if skel != null:
+		_armour(skel)
+
 	cam = Camera3D.new()
-	cam.fov = 36.0
+	cam.fov = 33.0
 	cam.position = shots[0]
 	add_child(cam)
-	cam.look_at(Vector3(0, 0.95, 0))
+	cam.look_at(Vector3(0, 1.02, 0))
+
+
+func _bpos(skel: Skeleton3D, name: String) -> Vector3:
+	var i := skel.find_bone(name)
+	if i < 0:
+		return Vector3.ZERO
+	return skel.get_bone_global_pose(i).origin
+
+func _attach_at(skel: Skeleton3D, bone: String, node: Node3D, world_pos: Vector3, rot_deg: Vector3) -> void:
+	var bi := skel.find_bone(bone)
+	if bi < 0:
+		return
+	var bg := skel.get_bone_global_pose(bi)
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bone
+	skel.add_child(ba)
+	var want := Transform3D(Basis.from_euler(Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))), world_pos)
+	node.transform = bg.affine_inverse() * want
+	ba.add_child(node)
+
+func _plate(size: Vector3, col: Color, rim := 0.35) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = _toon(col, rim)
+	return mi
+
+func _glowmat(col: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = 1.5
+	return m
+
+func _armour(skel: Skeleton3D) -> void:
+	skel.force_update_all_bone_transforms()
+	var dark := Color(0.105, 0.105, 0.135)
+	var steel := Color(0.24, 0.25, 0.29)
+	var red := Color(0.85, 0.07, 0.05)
+	var glow := _glowmat(red)
+
+
+func _find_skel(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var r := _find_skel(c)
+		if r != null:
+			return r
+	return null
+
+func _point(skel: Skeleton3D, bone: String, child: String, target: Vector3) -> void:
+	var bi := skel.find_bone(bone)
+	var ci := skel.find_bone(child)
+	if bi < 0 or ci < 0:
+		return
+	var gb := skel.get_bone_global_rest(bi)
+	var gc := skel.get_bone_global_rest(ci)
+	var cur := (gc.origin - gb.origin).normalized()
+	var q_skel := Quaternion(cur, target.normalized())
+	var q_local := (gb.basis.inverse() * Basis(q_skel) * gb.basis).get_rotation_quaternion()
+	skel.set_bone_pose_rotation(bi, q_local)
+	print("POSE ", bone, " cur=", cur, " target=", target.normalized())
+
+func _w2s(skel: Skeleton3D, v: Vector3) -> Vector3:
+	return (skel.global_transform.basis.inverse() * v).normalized()
+
+func _pose(skel: Skeleton3D) -> void:
+	print("SKEL XFORM: ", skel.global_transform)
+	# wide battle stance, arms down and slightly forward, knees soft
+	var arms := [["upperarm_l", "lowerarm_l", Vector3(-0.45, -1.0, 0.10)],
+		["upperarm_r", "lowerarm_r", Vector3(0.45, -1.0, 0.10)],
+		["lowerarm_l", "hand_l", Vector3(-0.18, -1.0, 0.30)],
+		["lowerarm_r", "hand_r", Vector3(0.18, -1.0, 0.30)],
+		["thigh_l", "calf_l", Vector3(-0.12, -1.0, 0.06)],
+		["thigh_r", "calf_r", Vector3(0.12, -1.0, 0.06)],
+		["calf_l", "foot_l", Vector3(-0.06, -1.0, -0.20)],
+		["calf_r", "foot_r", Vector3(0.06, -1.0, -0.20)]]
+	for a in arms:
+		_point(skel, a[0], a[1], _w2s(skel, a[2]))
 
 func _find_ap(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
@@ -134,6 +269,6 @@ func _process(dt: float) -> void:
 	elif t >= 1.0:
 		idx = 1
 	cam.position = cam.position.lerp(shots[idx], minf(1.0, dt * 9.0))
-	cam.look_at(Vector3(0, 0.95, 0))
+	cam.look_at(Vector3(0, 1.02, 0))
 	if t >= 3.0:
 		get_tree().quit()
