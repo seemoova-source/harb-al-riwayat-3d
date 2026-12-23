@@ -180,7 +180,13 @@ func _ready() -> void:
 				am.no_depth_test = false
 				mi.set_surface_override_material(si, am)
 			else:
-				m.set_surface_override_material(si, _toon_tex(tex, _tint_for(mat_name), 0.45, g))
+				var tm := _toon_tex(tex, _tint_for(mat_name), 0.45, g)
+				if mat_name.to_lower().contains("mtoon_2"):
+					var sh := ShaderMaterial.new()
+					sh.shader = load("res://shaders/shell.gdshader")
+					sh.set_shader_parameter("thickness", 0.016)
+					tm.next_pass.next_pass = sh
+				mi.set_surface_override_material(si, tm)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	if skel != null:
@@ -298,13 +304,13 @@ func _dress(skel: Skeleton3D) -> void:
 	var coat := MeshInstance3D.new()
 	var cy := CylinderMesh.new()
 	cy.top_radius = 0.20
-	cy.bottom_radius = 0.34
-	cy.height = 0.62
+	cy.bottom_radius = 0.28
+	cy.height = 0.46
 	cy.radial_segments = 12
 	cy.cap_top = false
 	cy.cap_bottom = false
 	coat.mesh = cy
-	coat.material_override = _toon(crimson, 0.3)
+	coat.material_override = _toon(Color(0.22, 0.02, 0.035), 0.35)
 	_attach_at(skel, "Hips", coat, hips + Vector3(0, -0.28, -0.02), Vector3.ZERO)
 
 	# wings
