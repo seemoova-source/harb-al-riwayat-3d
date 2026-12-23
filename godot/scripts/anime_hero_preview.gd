@@ -264,12 +264,14 @@ func _dress(skel: Skeleton3D) -> void:
 		var sgn := -1.0 if side == "Left" else 1.0
 		var sh := _bpos(skel, side + "Arm")
 		var pd := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.105
-		sm.height = 0.15
-		pd.mesh = sm
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.115
+		cm.height = 0.14
+		cm.radial_segments = 6
+		pd.mesh = cm
 		pd.material_override = _toon(steel, 0.55)
-		_attach_at(skel, side + "Shoulder", pd, sh + Vector3(sgn * 0.055, 0.015, 0), Vector3(0, 0, sgn * 22.0))
+		_attach_at(skel, side + "Shoulder", pd, sh + Vector3(sgn * 0.06, 0.03, 0), Vector3(0, 0, sgn * 118.0))
 		var fa := _mid(skel, side + "ForeArm", side + "Hand")
 		_attach_at(skel, side + "ForeArm", _plate(Vector3(0.10, 0.15, 0.11), black, 0.45), fa, Vector3(0, 0, sgn * 5.0))
 		var gl := _plate(Vector3(0.018, 0.10, 0.018), Color.RED, 0.0)
@@ -278,6 +280,31 @@ func _dress(skel: Skeleton3D) -> void:
 
 	# crimson scarf at the neck and a glow line down the chest
 	_attach_at(skel, "Neck", _plate(Vector3(0.24, 0.09, 0.21), crimson, 0.3), Vector3(0, hh - 0.20, 0.0), Vector3.ZERO)
+	# wings
+	var root := Vector3(0, hh - 0.30, -0.13)
+	for side in [-1.0, 1.0]:
+		for i in 8:
+			var a := deg_to_rad(-42.0 + float(i) * 13.0)
+			var ln: float = 0.78 - float(i) * 0.045
+			var dirv := Vector3(side * cos(a), sin(a) * 0.9 + 0.28, -0.42).normalized()
+			var x := dirv.cross(Vector3(0, 0, 1)).normalized()
+			var zz := x.cross(dirv).normalized()
+			var bs := Basis(x, dirv, zz)
+			var fe := MeshInstance3D.new()
+			var bm2 := BoxMesh.new()
+			bm2.size = Vector3(0.055, ln, 0.018)
+			fe.mesh = bm2
+			fe.material_override = _toon(Color(0.11, 0.11, 0.14), 0.35)
+			_attach_at(skel, "Spine2", fe, root + dirv * (ln * 0.5) + Vector3(side * 0.04, 0, 0), Vector3.ZERO)
+			fe.transform = fe.transform * Transform3D(bs, Vector3.ZERO)
+			var tip := MeshInstance3D.new()
+			var bm3 := BoxMesh.new()
+			bm3.size = Vector3(0.05, 0.07, 0.02)
+			tip.mesh = bm3
+			tip.material_override = glow
+			_attach_at(skel, "Spine2", tip, root + dirv * (ln + 0.02) + Vector3(side * 0.04, 0, 0), Vector3.ZERO)
+			tip.transform = tip.transform * Transform3D(bs, Vector3.ZERO)
+
 	var sig := _plate(Vector3(0.04, 0.12, 0.02), Color.RED, 0.0)
 	sig.material_override = glow
 	_attach_at(skel, "Spine2", sig, Vector3(0, hh - 0.40, 0.10), Vector3.ZERO)
