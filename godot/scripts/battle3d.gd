@@ -59,6 +59,7 @@ var look_target := Vector3(0, 1.15, -1.6)
 var flash: ColorRect
 var wide := 0.0
 var closeup := false
+var book_now := false
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -68,6 +69,8 @@ func _ready() -> void:
 			closeup = true
 		elif a.begins_with("--len="):
 			demo_len = float(a.substr(6))
+		elif a == "--book":
+			book_now = true
 	_build_world()
 	_build_hero()
 	_build_boss()
@@ -76,6 +79,8 @@ func _ready() -> void:
 	_build_book()
 	var vs := get_viewport().get_visible_rect().size.x / 1280.0
 	hud.transform = Transform2D(0.0, Vector2(vs, vs), 0.0, Vector2.ZERO)
+	if book_now:
+		toggle_book()
 	if demo:
 		set_process(true)
 
@@ -95,6 +100,9 @@ func _build_hero() -> void:
 	var hs: PackedScene = load("res://assets/models/hero_quat.glb")
 	hero = hs.instantiate()
 	add_child(hero)
+	# the model's own forward is +Z, so it spawns looking at the camera; the
+	# guardian is down -Z, so turn the hero around to face the fight
+	hero.rotation.y = PI
 	hero_skel = _find_skel(hero)
 	for m in _meshes(hero):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -191,18 +199,20 @@ func _build_hud() -> void:
 	l2.position = Vector2(880, 2)
 	hud.add_child(l2)
 
-	# spell buttons (right side, above the attack button)
-	var y := 520
+	# spell buttons: two columns of four on the right, so all eight fit
+	var bi := 0
 	for s in SPELLS:
 		var b := Button.new()
 		b.text = str(s["name"])
-		b.custom_minimum_size = Vector2(190, 52)
-		b.position = Vector2(1050, y)
+		b.custom_minimum_size = Vector2(140, 46)
+		b.size = Vector2(140, 46)
+		b.position = Vector2(985 + (bi / 4) * 148, 366 + (bi % 4) * 52)
+		b.add_theme_font_size_override("font_size", 15)
 		b.modulate = s["color"]
 		var sid := str(s["id"])
 		b.pressed.connect(func(): cast_spell(sid))
 		hud.add_child(b)
-		y += 60
+		bi += 1
 
 	var atk := Button.new()
 	atk.text = "اضرب"
@@ -221,8 +231,8 @@ func _build_hud() -> void:
 func _build_book() -> void:
 	book_panel = ColorRect.new()
 	book_panel.color = Color(0.06, 0.05, 0.09, 0.92)
-	book_panel.size = Vector2(760, 520)
-	book_panel.position = Vector2(260, 110)
+	book_panel.size = Vector2(900, 604)
+	book_panel.position = Vector2(190, 70)
 	book_panel.visible = false
 	hud.add_child(book_panel)
 	var title := Label.new()
@@ -230,25 +240,30 @@ func _build_book() -> void:
 	title.position = Vector2(20, 12)
 	title.add_theme_font_size_override("font_size", 30)
 	book_panel.add_child(title)
-	var y := 70
+	var idx := 0
 	for s in SPELLS:
+		var col := idx / 4
+		var row := idx % 4
 		var card := ColorRect.new()
 		card.color = Color(0.12, 0.1, 0.16, 0.95)
-		card.size = Vector2(720, 120)
-		card.position = Vector2(20, y)
+		card.size = Vector2(424, 118)
+		card.position = Vector2(18 + col * 444, 62 + row * 128)
 		book_panel.add_child(card)
 		var n := Label.new()
+		n.add_theme_font_size_override("font_size", 20)
 		n.text = str(s["name"]) + "  —  " + str(s["novel"])
-		n.position = Vector2(14, 10)
-		n.add_theme_font_size_override("font_size", 24)
 		n.modulate = s["color"]
 		card.add_child(n)
+		n.position = Vector2(12, 8)
+		n.size = Vector2(398, 30)
 		var d := Label.new()
+		d.add_theme_font_size_override("font_size", 15)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.text = str(s["desc"]) + "   (ضرر %d)" % int(s["dmg"])
-		d.position = Vector2(14, 52)
-		d.add_theme_font_size_override("font_size", 18)
 		card.add_child(d)
-		y += 132
+		d.position = Vector2(12, 44)
+		d.size = Vector2(398, 64)
+		idx += 1
 
 func toggle_book() -> void:
 	spellbook_open = not spellbook_open
@@ -263,9 +278,19 @@ func _play(clip: String) -> void:
 	src_ap.play(clip)
 	src_ap.seek(0.0, true)
 
+func _face_boss() -> void:
+	if hero == null or boss == null:
+		return
+	var d := boss.position - hero.position
+	d.y = 0.0
+	if d.length() < 0.01:
+		return
+	hero.rotation.y = atan2(d.x, d.z)
+
 func _attack() -> void:
 	if state != "idle":
 		return
+	_face_boss()
 	state = "attack"
 	_sfx("res://assets/audio/sword_swing.wav", hero.position + Vector3(0, 1.2, 0), -4.0)
 	_play("Sword_Attack")
@@ -279,6 +304,7 @@ func _attack() -> void:
 func cast_spell(id: String) -> void:
 	if state != "idle" or cd.get(id, 0.0) > 0.0:
 		return
+	_face_boss()
 	state = "cast"
 	wide = 1.0
 	pending_spell = id
