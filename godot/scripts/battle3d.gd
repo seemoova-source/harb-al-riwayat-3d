@@ -1,0 +1,775 @@
+extends Node3D
+
+const WadiBuild = preload("res://scripts/wadi_build.gd")
+
+# 3D battle scene: retargeted anime hero, shadow boss, hand-cast spells.
+# Demo: --demo=<seconds>   Interactive: normal run.
+
+const SPELLS := [
+	{"id": "fire", "name": "نار السراج", "novel": "وادي السراج", "dmg": 26.0,
+	 "desc": "كرة نار من قلب الوادي تنفجر في العدو وتحرقه.", "color": Color(1.0, 0.45, 0.12)},
+	{"id": "frost", "name": "صقيع الوادي", "novel": "الورقة السوداء", "dmg": 18.0,
+	 "desc": "موجة صقيع تبطّئ العدو وتجمّد حركته لحظات.", "color": Color(0.45, 0.8, 1.0)},
+	{"id": "bolt", "name": "برق عهد الأبدية", "novel": "عهد الأبدية", "dmg": 38.0,
+	 "desc": "صاعقة تنزل من السماء على العدو مباشرة.", "color": Color(1.0, 0.95, 0.55)},
+]
+
+var hero: Node3D
+var hero_skel: Skeleton3D
+var src_skel: Skeleton3D
+var src_ap: AnimationPlayer
+var rt: Node
+var boss: Node3D
+var cam: Camera3D
+var hud: CanvasLayer
+var hero_hp_bar: ProgressBar
+var boss_hp_bar: ProgressBar
+var boss_hp := 70.0
+var boss_hp_max := 70.0
+var hero_hp := 120.0
+var boss_slow := 0.0
+var boss_burn := 0.0
+var spellbook_open := false
+var book_panel: Control
+var cd := {}
+var demo := false
+var demo_t := 0.0
+var demo_len := 18.0
+var shake := 0.0
+var boss_base_y := 0.0
+var state := "idle"
+var cast_t := 0.0
+var pending_spell := ""
+var cam_offset := Vector3(0, 1.9, 4.2)
+var boss_mats: Array = []
+var boss_ap: AnimationPlayer
+var boss_src: Node
+var rt_boss: Node
+var look_target := Vector3(0, 1.15, -1.6)
+var flash: ColorRect
+var wide := 0.0
+var closeup := false
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--demo"):
+			demo = true
+		elif a == "--closeup":
+			closeup = true
+		elif a.begins_with("--len="):
+			demo_len = float(a.substr(6))
+	_build_world()
+	_build_hero()
+	_build_boss()
+	_build_camera()
+	_build_hud()
+	_build_book()
+	var vs := get_viewport().get_visible_rect().size.x / 1280.0
+	hud.transform = Transform2D(0.0, Vector2(vs, vs), 0.0, Vector2.ZERO)
+	if demo:
+		set_process(true)
+
+func _build_world() -> void:
+	WadiBuild.build(self)
+
+func _build_hero() -> void:
+	var src_scene: PackedScene = load("res://assets/models/ual/AnimationLibrary_Godot_Standard.gltf")
+	var sn: Node = src_scene.instantiate()
+	add_child(sn)
+	sn.position = Vector3(50, -20, 0)
+	for m in _meshes(sn):
+		m.visible = false
+	src_skel = _find_skel(sn)
+	src_ap = _find_ap(sn)
+
+	var hs: PackedScene = load("res://assets/models/hero_quat.glb")
+	hero = hs.instantiate()
+	add_child(hero)
+	hero_skel = _find_skel(hero)
+	for m in _meshes(hero):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	rt = load("res://scripts/retarget3d.gd").new()
+	add_child(rt)
+	rt.setup(src_skel, hero_skel)
+	_play("Idle")
+
+func _build_boss() -> void:
+	# the boss runs on its own copy of the animation library so the hero and the
+	# enemy can play different clips at the same time
+	var bs_scene: PackedScene = load("res://assets/models/ual/AnimationLibrary_Godot_Standard.gltf")
+	boss_src = bs_scene.instantiate()
+	add_child(boss_src)
+	boss_src.position = Vector3(50, -40, 0)
+	for m in _meshes(boss_src):
+		m.visible = false
+	boss_ap = _find_ap(boss_src)
+
+	var bs: PackedScene = load("res://assets/models/boss_guardian.glb")
+	boss = bs.instantiate()
+	add_child(boss)
+	boss.position = Vector3(1.5, 0, -4.4)
+	boss.rotation.y = PI
+	boss.scale = Vector3(1.42, 1.42, 1.42)
+	boss_base_y = boss.position.y
+	var bskel := _find_skel(boss)
+	rt_boss = load("res://scripts/retarget3d.gd").new()
+	add_child(rt_boss)
+	rt_boss.setup(_find_skel(boss_src), bskel)
+	# cooler, darker armour so the guardian reads as stone and iron
+	for m in _meshes(boss):
+		var mi := m as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for i in mi.get_surface_override_material_count():
+			var sm := mi.get_active_material(i)
+			if sm is StandardMaterial3D:
+				var nm: StandardMaterial3D = sm.duplicate()
+				nm.albedo_color = Color(0.46, 0.20, 0.20)
+				mi.set_surface_override_material(i, nm)
+	_boss_play("Idle")
+	print("BOSS guardian ready skel=", bskel != null)
+
+func _boss_play(clip: String) -> void:
+	if boss_ap == null:
+		return
+	var lib: AnimationLibrary = boss_ap.get_animation_library("")
+	if lib and lib.has_animation(clip):
+		boss_ap.play(clip)
+		boss_ap.seek(0.0, true)
+
+func _build_camera() -> void:
+	cam = Camera3D.new()
+	cam.fov = 55.0
+	add_child(cam)
+	cam.position = Vector3(0, 1.50, 2.30)
+	cam.look_at(Vector3(0, 1.05, -1.6))
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	add_child(hud)
+	var top := ColorRect.new()
+	top.color = Color(0.08, 0.07, 0.1, 0.55)
+	top.size = Vector2(1280, 74)
+	top.position = Vector2.ZERO
+	hud.add_child(top)
+
+	hero_hp_bar = ProgressBar.new()
+	hero_hp_bar.max_value = hero_hp
+	hero_hp_bar.value = hero_hp
+	hero_hp_bar.size = Vector2(300, 22)
+	hero_hp_bar.position = Vector2(40, 26)
+	hud.add_child(hero_hp_bar)
+
+	boss_hp_bar = ProgressBar.new()
+	boss_hp_bar.max_value = boss_hp_max
+	boss_hp_bar.value = boss_hp
+	boss_hp_bar.size = Vector2(360, 22)
+	boss_hp_bar.position = Vector2(880, 26)
+	hud.add_child(boss_hp_bar)
+
+	var l1 := Label.new()
+	l1.text = "البطل"
+	l1.position = Vector2(40, 2)
+	hud.add_child(l1)
+	flash = ColorRect.new()
+	flash.color = Color(1, 1, 1, 0.0)
+	flash.size = Vector2(1280, 720)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(flash)
+	var l2 := Label.new()
+	l2.text = "حارس وادي السراج"
+	l2.position = Vector2(880, 2)
+	hud.add_child(l2)
+
+	# spell buttons (right side, above the attack button)
+	var y := 520
+	for s in SPELLS:
+		var b := Button.new()
+		b.text = str(s["name"])
+		b.custom_minimum_size = Vector2(190, 52)
+		b.position = Vector2(1050, y)
+		b.modulate = s["color"]
+		var sid := str(s["id"])
+		b.pressed.connect(func(): cast_spell(sid))
+		hud.add_child(b)
+		y += 60
+
+	var atk := Button.new()
+	atk.text = "اضرب"
+	atk.custom_minimum_size = Vector2(150, 70)
+	atk.position = Vector2(870, 600)
+	atk.pressed.connect(func(): _attack())
+	hud.add_child(atk)
+
+	var book := Button.new()
+	book.text = "كتاب التعاويذ"
+	book.custom_minimum_size = Vector2(170, 46)
+	book.position = Vector2(40, 600)
+	book.pressed.connect(toggle_book)
+	hud.add_child(book)
+
+func _build_book() -> void:
+	book_panel = ColorRect.new()
+	book_panel.color = Color(0.06, 0.05, 0.09, 0.92)
+	book_panel.size = Vector2(760, 520)
+	book_panel.position = Vector2(260, 110)
+	book_panel.visible = false
+	hud.add_child(book_panel)
+	var title := Label.new()
+	title.text = "كتاب التعاويذ"
+	title.position = Vector2(20, 12)
+	title.add_theme_font_size_override("font_size", 30)
+	book_panel.add_child(title)
+	var y := 70
+	for s in SPELLS:
+		var card := ColorRect.new()
+		card.color = Color(0.12, 0.1, 0.16, 0.95)
+		card.size = Vector2(720, 120)
+		card.position = Vector2(20, y)
+		book_panel.add_child(card)
+		var n := Label.new()
+		n.text = str(s["name"]) + "  —  " + str(s["novel"])
+		n.position = Vector2(14, 10)
+		n.add_theme_font_size_override("font_size", 24)
+		n.modulate = s["color"]
+		card.add_child(n)
+		var d := Label.new()
+		d.text = str(s["desc"]) + "   (ضرر %d)" % int(s["dmg"])
+		d.position = Vector2(14, 52)
+		d.add_theme_font_size_override("font_size", 18)
+		card.add_child(d)
+		y += 132
+
+func toggle_book() -> void:
+	spellbook_open = not spellbook_open
+	book_panel.visible = spellbook_open
+
+func _play(clip: String) -> void:
+	if src_ap == null:
+		return
+	var lib: AnimationLibrary = src_ap.get_animation_library("")
+	if lib == null or not lib.has_animation(clip):
+		return
+	src_ap.play(clip)
+	src_ap.seek(0.0, true)
+
+func _attack() -> void:
+	if state != "idle":
+		return
+	state = "attack"
+	_sfx("res://assets/audio/sword_swing.wav", hero.position + Vector3(0, 1.2, 0), -4.0)
+	_play("Sword_Attack")
+	await get_tree().create_timer(0.45).timeout
+	_damage_boss(14.0, Color(1, 1, 1))
+	await get_tree().create_timer(0.9).timeout
+	if state == "attack":
+		state = "idle"
+		_play("Idle")
+
+func cast_spell(id: String) -> void:
+	if state != "idle" or cd.get(id, 0.0) > 0.0:
+		return
+	state = "cast"
+	wide = 1.0
+	pending_spell = id
+	_play("Spell_Simple_Shoot")
+	await get_tree().create_timer(0.35).timeout
+	for s in SPELLS:
+		if str(s["id"]) == id:
+			_spawn_spell(s)
+			cd[id] = 4.0
+	await get_tree().create_timer(0.75).timeout
+	if state == "cast":
+		state = "idle"
+		_play("Idle")
+
+func _spawn_spell(s: Dictionary) -> void:
+	var id := str(s["id"])
+	var col: Color = s["color"]
+	var from := hero.position + Vector3(0, 1.35, 0)
+	var to := boss.position + Vector3(0, 1.1, 0)
+	match id:
+		"fire":
+			_sfx("res://assets/audio/spell_fire.wav", from)
+			_projectile(from, to, col, 1.9, str(s["name"]))
+		"frost":
+			_sfx("res://assets/audio/spell_frost.wav", from)
+			_cone(from, col)
+			_ice_shards(to, col)
+			boss_slow = 3.0
+			_damage_boss(float(s["dmg"]), col)
+		"bolt":
+			_sfx("res://assets/audio/spell_bolt.wav", to)
+			_bolt(to, col)
+			_damage_boss(float(s["dmg"]), col)
+
+func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label: String) -> void:
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.30
+	sm.height = 0.60
+	orb.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 6.0
+	orb.material_override = mat
+	add_child(orb)
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 4.0
+	light.omni_range = 7.0
+	orb.add_child(light)
+	orb.position = from
+	# trail: small orbs dropped behind the fireball
+	var trail := Timer.new()
+	trail.wait_time = 0.035
+	trail.autostart = true
+	add_child(trail)
+	trail.timeout.connect(func():
+		var t := MeshInstance3D.new()
+		var ts := SphereMesh.new()
+		ts.radius = 0.16
+		ts.height = 0.32
+		t.mesh = ts
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = col
+		tm.emission_enabled = true
+		tm.emission = col
+		tm.emission_energy_multiplier = 3.0
+		tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		t.material_override = tm
+		t.position = orb.position + Vector3(randf_range(-0.08, 0.08), randf_range(-0.08, 0.08), 0)
+		add_child(t)
+		var tw2 := create_tween()
+		tw2.tween_property(t, "scale", Vector3(0.05, 0.05, 0.05), 0.35)
+		tw2.parallel().tween_property(tm, "albedo_color:a", 0.0, 0.35)
+		tw2.tween_callback(t.queue_free))
+	var tw := create_tween()
+	tw.tween_property(orb, "position", to, 0.45)
+	await tw.finished
+	trail.queue_free()
+	_burst(to, col)
+	_damage_boss(26.0, col)
+	orb.queue_free()
+
+func _burst(at: Vector3, col: Color) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 48
+	p.lifetime = 0.8
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 180.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 7.0
+	p.gravity = Vector3(0, -3.0, 0)
+	p.scale_amount_min = 0.08
+	p.scale_amount_max = 0.22
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.12
+	mesh.height = 0.24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 5.0
+	mesh.material = mat
+	p.mesh = mesh
+	p.position = at
+	add_child(p)
+	p.emitting = true
+	await get_tree().create_timer(1.1).timeout
+	p.queue_free()
+
+func _cone(from: Vector3, col: Color) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 40
+	p.lifetime = 0.7
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.direction = Vector3(0, 0, -1)
+	p.spread = 22.0
+	p.initial_velocity_min = 6.0
+	p.initial_velocity_max = 11.0
+	p.gravity = Vector3.ZERO
+	p.scale_amount_min = 0.1
+	p.scale_amount_max = 0.2
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.1, 0.1, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 4.0
+	mesh.material = mat
+	p.mesh = mesh
+	p.position = from + Vector3(0, 0, -0.3)
+	add_child(p)
+	p.emitting = true
+	_frost_patch(boss.position if boss else from + Vector3(0, 0, -3.2), col)
+	await get_tree().create_timer(1.0).timeout
+	p.queue_free()
+
+func _frost_patch(at: Vector3, col: Color) -> void:
+	# ice sheet: one faceted disc instead of paper rectangles, plus a few raised shards
+	var sheet := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 1.60
+	dm.bottom_radius = 1.90
+	dm.height = 0.10
+	dm.radial_segments = 11
+	sheet.mesh = dm
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.74, 0.90, 1.0, 0.50)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.roughness = 0.05
+	smat.metallic = 0.25
+	smat.metallic_specular = 0.95
+	smat.rim_enabled = true
+	smat.rim = 0.6
+	smat.rim_tint = 0.5
+	smat.emission_enabled = true
+	smat.emission = col
+	smat.emission_energy_multiplier = 0.30
+	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sheet.material_override = smat
+	sheet.position = at + Vector3(0, 0.05, 0)
+	sheet.rotation_degrees = Vector3(0, randf_range(0, 360), 0)
+	add_child(sheet)
+	# flat facet plates over the sheet so it reads as cracked ice, not a smooth disc
+	for i in 6:
+		var pl := MeshInstance3D.new()
+		var pm2 := PrismMesh.new()
+		pm2.size = Vector3(randf_range(0.5, 0.95), 0.04, randf_range(0.45, 0.85))
+		pl.mesh = pm2
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.88, 0.96, 1.0, 0.85)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.roughness = 0.08
+		pmat.metallic = 0.2
+		pmat.emission_enabled = true
+		pmat.emission = col
+		pmat.emission_energy_multiplier = 0.45
+		pl.material_override = pmat
+		var ang := randf() * TAU
+		var rad := randf_range(0.2, 1.5)
+		pl.position = at + Vector3(cos(ang) * rad, 0.10 + randf() * 0.02, sin(ang) * rad)
+		pl.rotation_degrees = Vector3(randf_range(-6, 6), randf() * 360.0, randf_range(-6, 6))
+		add_child(pl)
+		var tpl := create_tween()
+		tpl.tween_interval(2.4)
+		tpl.tween_property(pmat, "albedo_color:a", 0.0, 1.1)
+		tpl.tween_callback(pl.queue_free)
+	var tws := create_tween()
+	tws.tween_interval(2.4)
+	tws.tween_property(smat, "albedo_color:a", 0.0, 1.2)
+	tws.tween_callback(sheet.queue_free)
+	# chunky faceted crystals: hexagonal body with a pointed tip, bright core inside
+	for i in 11:
+		var root := Node3D.new()
+		add_child(root)
+		root.position = at + Vector3(randf_range(-1.25, 1.25), 0.0, randf_range(-1.05, 1.05))
+		root.rotation_degrees = Vector3(randf_range(-26, 26), randf_range(0, 360), randf_range(-26, 26))
+		var h := randf_range(0.26, 0.62)
+		var br := randf_range(0.09, 0.19)
+		var body := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = br * 0.78
+		bm.bottom_radius = br
+		bm.height = h * 0.72
+		bm.radial_segments = 6
+		body.mesh = bm
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color(0.70, 0.89, 1.0, 0.62)
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmat.roughness = 0.05
+		bmat.metallic = 0.2
+		bmat.metallic_specular = 0.95
+		bmat.rim_enabled = true
+		bmat.rim = 0.9
+		bmat.rim_tint = 0.45
+		bmat.emission_enabled = true
+		bmat.emission = col
+		bmat.emission_energy_multiplier = 0.28
+		bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		body.material_override = bmat
+		body.position = Vector3(0, h * 0.36, 0)
+		root.add_child(body)
+		var tip := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.0
+		tm.bottom_radius = br * 0.78
+		tm.height = h * 0.30
+		tm.radial_segments = 6
+		tip.mesh = tm
+		tip.material_override = bmat
+		tip.position = Vector3(0, h * 0.87, 0)
+		root.add_child(tip)
+		var core := MeshInstance3D.new()
+		var cm2 := CylinderMesh.new()
+		cm2.top_radius = 0.0
+		cm2.bottom_radius = br * 0.34
+		cm2.height = h * 0.82
+		cm2.radial_segments = 6
+		core.mesh = cm2
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(0.93, 0.99, 1.0, 0.85)
+		cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cmat.emission_enabled = true
+		cmat.emission = Color(0.62, 0.86, 1.0)
+		cmat.emission_energy_multiplier = 1.4
+		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		core.material_override = cmat
+		core.position = Vector3(0, h * 0.44, 0)
+		root.add_child(core)
+		var tw2 := create_tween()
+		tw2.tween_interval(2.4)
+		tw2.tween_property(bmat, "albedo_color:a", 0.0, 1.1)
+		tw2.parallel().tween_property(cmat, "albedo_color:a", 0.0, 1.1)
+		tw2.tween_callback(root.queue_free)
+
+func _ice_shards(at: Vector3, col: Color) -> void:
+	for i in 5:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.9, 0.16)
+		m.mesh = bm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = col
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = 2.5
+		m.material_override = mat
+		m.position = at + Vector3(randf_range(-0.6, 0.6), -0.6, randf_range(-0.6, 0.6))
+		add_child(m)
+		var tw := create_tween()
+		tw.tween_property(m, "position:y", at.y + 0.7, 0.18)
+		tw.tween_interval(0.5)
+		tw.tween_property(m, "scale", Vector3(0.01, 0.01, 0.01), 0.4)
+		tw.tween_callback(m.queue_free)
+
+func _seg(a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r * 0.85
+	cm.height = maxf(0.05, a.distance_to(b))
+	cm.radial_segments = 5
+	m.mesh = cm
+	m.material_override = mat
+	add_child(m)
+	m.position = (a + b) * 0.5
+	var dir := (b - a)
+	if dir.length() > 0.001:
+		m.look_at(b, Vector3.UP)
+		m.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	return m
+
+func _bolt(at: Vector3, col: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.78, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(0.45, 0.70, 1.0)
+	mat.emission_energy_multiplier = 9.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.95
+
+	var pieces: Array = []
+	var top := at + Vector3(0, 12.5, 0)
+	var pts: Array = [top]
+	var n := 11
+	for i in range(1, n + 1):
+		var t := float(i) / n
+		var p := top.lerp(at, t)
+		if i < n:
+			p += Vector3(randf_range(-1.3, 1.3), randf_range(-0.2, 0.2), randf_range(-1.3, 1.3))
+		pts.append(p)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.70, 0.86, 1.0, 0.11)
+	glow.emission_enabled = true
+	glow.emission = Color(0.60, 0.80, 1.0)
+	glow.emission_energy_multiplier = 1.6
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in range(pts.size() - 1):
+		var r0 := 0.21 * (1.0 - 0.40 * float(i) / n)
+		pieces.append(_seg(pts[i], pts[i + 1], r0, mat))
+		pieces.append(_seg(pts[i], pts[i + 1], r0 * 2.3, glow))
+	# two forks peeling off the main bolt
+	for k in range(2):
+		var start_idx := 2 + k * 3
+		var base: Vector3 = pts[start_idx]
+		var bp: Array = [base]
+		var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+		for j in range(4):
+			var p2: Vector3 = bp[j] + dir * randf_range(1.1, 2.0) + Vector3(randf_range(-0.4, 0.4), -randf_range(0.9, 1.6), randf_range(-0.4, 0.4))
+			bp.append(p2)
+		for j in range(bp.size() - 1):
+			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * (1.0 - 0.50 * float(j) / 4.0), mat))
+			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * 2.2 * (1.0 - 0.50 * float(j) / 4.0), glow))
+	# impact light + spark burst
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.75, 0.85, 1.0)
+	light.light_energy = 12.0
+	light.omni_range = 16.0
+	light.position = at + Vector3(0, 1.0, 0)
+	add_child(light)
+	_burst(at, col)
+	_screen_flash(col)
+	shake = 0.3
+	var tw := create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.30)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.36)
+	tw.parallel().tween_property(glow, "albedo_color:a", 0.0, 0.36)
+	tw.tween_callback(func():
+		for p3 in pieces:
+			p3.queue_free()
+		light.queue_free())
+
+func _screen_flash(col: Color) -> void:
+	if flash == null:
+		return
+	flash.color = Color(col.r, col.g, col.b, 0.18)
+	var tw := create_tween()
+	tw.tween_property(flash, "color:a", 0.0, 0.28)
+
+func _sfx(path: String, at: Vector3, db: float = 0.0) -> void:
+	var st: AudioStream = load(path)
+	if st == null:
+		print("MISSING SFX ", path)
+		return
+	var pl := AudioStreamPlayer3D.new()
+	pl.stream = st
+	pl.unit_size = 9.0
+	pl.max_distance = 45.0
+	pl.volume_db = db
+	add_child(pl)
+	pl.position = at
+	pl.play()
+	pl.finished.connect(pl.queue_free)
+	print("SFX ", path)
+
+func _damage_boss(amount: float, col: Color) -> void:
+	boss_hp = maxf(0.0, boss_hp - amount)
+	boss_hp_bar.value = boss_hp
+	if boss and boss_hp > 0.0:
+		_sfx("res://assets/audio/hit.wav", boss.position + Vector3(0, 1.2, 0))
+		_boss_play("Hit_Chest")
+		var tw := create_tween()
+		tw.tween_property(boss, "position", boss.position + Vector3(0, 0.0, 0.35), 0.06)
+		tw.tween_property(boss, "position", boss.position, 0.14)
+		await get_tree().create_timer(0.45).timeout
+		if boss_hp > 0.0:
+			_boss_play("Idle")
+	if boss_hp <= 0.0:
+		_boss_down()
+
+func _boss_down() -> void:
+	_boss_play("Death01")
+	await boss_ap.animation_finished
+	if boss_ap:
+		boss_ap.pause()
+
+func _process(dt: float) -> void:
+	for k in cd.keys():
+		cd[k] = maxf(0.0, float(cd[k]) - dt)
+	if boss and boss_hp > 0.0:
+		pass
+	if closeup and demo_t > 8.85:
+		# close inspection camera on the frost patch
+		var tgt := boss.position + Vector3(0, 0.22, 0) if boss else hero.position + Vector3(0, 0.2, -3.0)
+		cam.position = cam.position.lerp(tgt + Vector3(1.55, 0.95, 1.65), 1.0 - pow(0.0004, dt))
+		cam.look_at(tgt)
+		if demo:
+			_demo_step(dt)
+		return
+	wide = maxf(0.0, wide - dt / 1.6)
+	# camera: behind the hero at shoulder height, with a lag so the walk reads
+	var desired := hero.position + Vector3(0.0, 1.58 + 0.30 * wide, 2.55 + 1.75 * wide)
+	var k1 := 1.0 - pow(0.0015, dt)
+	cam.position = cam.position.lerp(desired, k1)
+	if shake > 0.0:
+		shake = maxf(0.0, shake - dt)
+		cam.position += Vector3(randf_range(-0.05, 0.05), randf_range(-0.04, 0.04), 0.0)
+	var look := hero.position + Vector3(0.25, 1.18, -1.5)
+	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
+	cam.look_at(look_target)
+	if demo:
+		_demo_step(dt)
+
+func _demo_step(dt: float) -> void:
+	demo_t += dt
+	if demo_t < 3.0:
+		_play_walk(1.0)
+	elif demo_t < 4.0:
+		_play_walk(0.0)
+		if not cd.has("atk"):
+			cd["atk"] = 1.0
+			_attack()
+	elif demo_t < 6.4:
+		if not cd.has("fire"):
+			cast_spell("fire")
+	elif demo_t < 7.6:
+		_play_walk(0.0)
+	elif demo_t < 8.6:
+		if not cd.has("frost"):
+			cast_spell("frost")
+	elif demo_t < 10.6:
+		_play_walk(0.0)
+	elif demo_t < 11.4:
+		if not cd.has("bolt"):
+			cast_spell("bolt")
+	elif demo_t < 13.0:
+		_play_walk(0.0)
+	elif demo_t < 14.2:
+		if not spellbook_open:
+			toggle_book()
+	else:
+		if spellbook_open and demo_t > 17.2:
+			toggle_book()
+	if demo_t > demo_len:
+		get_tree().quit()
+
+var walking := false
+
+func _play_walk(dir: float) -> void:
+	if dir > 0.0 and not walking:
+		walking = true
+		if state == "idle":
+			_play("Walk")
+	elif dir <= 0.0 and walking:
+		walking = false
+		if state == "idle":
+			_play("Idle")
+	if walking and hero and hero.position.z > -2.3:
+		hero.position += Vector3(0, 0, -1.15) * get_process_delta_time()
+
+func _meshes(n: Node) -> Array:
+	var out: Array = []
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		out.append_array(_meshes(c))
+	return out
+
+func _find_skel(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var r := _find_skel(c)
+		if r:
+			return r
+	return null
+
+func _find_ap(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var r := _find_ap(c)
+		if r:
+			return r
+	return null
