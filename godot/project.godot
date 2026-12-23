@@ -4,7 +4,7 @@ config_version=5
 
 config/name="حرب الروايات"
 config/description="لعبة حرب الروايات — رف روايات حمدي خالد"
-run/main_scene="res://Battle3D.tscn"
+run/main_scene="res://Intro.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.png"
 
