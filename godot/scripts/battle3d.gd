@@ -95,6 +95,7 @@ var wide := 0.0
 var closeup := false
 var photo_mode := false
 var showcase := false
+var closecam := false
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
 const SHOWCASE_COUNT := 4
@@ -128,6 +129,8 @@ func _ready() -> void:
 			showcase = true
 			demo = true
 			showcase_from = int(a.substr(11))
+		elif a == "--closecam":
+			closecam = true
 		elif a == "--closeup":
 			closeup = true
 		elif a.begins_with("--len="):
@@ -147,6 +150,16 @@ func _ready() -> void:
 	_build_minions()
 	_build_camera()
 	_build_hud()
+	if showcase:
+		# keep both fighters standing for the whole showcase clip
+		boss_hp_max = 99999.0
+		boss_hp = boss_hp_max
+		boss_hp_bar.max_value = boss_hp_max
+		boss_hp_bar.value = boss_hp
+		hero_hp_max = 99999.0
+		hero_hp = hero_hp_max
+		hero_hp_bar.max_value = hero_hp_max
+		hero_hp_bar.value = hero_hp
 	_build_book()
 	if book_now:
 		toggle_book()
@@ -1369,6 +1382,12 @@ func _process(dt: float) -> void:
 		# side-on showcase camera so the hero and the target share the frame
 		var mid := hero.position + (boss.position - hero.position) * 0.45
 		var cpos := hero.position + Vector3(1.95, 2.05, 2.45)
+		if closecam:
+			# tight framing on the space between caster and target so the
+			# spell's own effect fills the frame
+			var impact := hero.position + (boss.position - hero.position) * 0.62
+			cpos = impact + Vector3(2.9, 1.95, 3.6)
+			mid = impact
 		cam.position = cam.position.lerp(cpos, 1.0 - pow(0.002, dt))
 		cam.look_at(mid + Vector3(0.0, 1.20, 0.0))
 		if demo:
