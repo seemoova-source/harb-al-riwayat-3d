@@ -96,6 +96,7 @@ var pending_spell := ""
 var cam_offset := Vector3(0, 1.9, 4.2)
 var boss_mats: Array = []
 var boss_ap: AnimationPlayer
+var boss_sprite: AnimatedSprite3D
 var boss_src: Node
 var rt_boss: Node
 var look_target := Vector3(0, 1.15, -1.6)
@@ -269,7 +270,66 @@ func _build_hero_sprite() -> void:
 	hero_sprite.call("setup", 1.80)
 	print("SPRITE HERO built")
 
+func _build_boss_sprite() -> void:
+	# 2D anime boss standing in the 3D arena, same pipeline as the hero and enemies
+	boss = Node3D.new()
+	add_child(boss)
+	boss.position = Vector3(1.5, 0, -9.0)
+	boss_base_y = boss.position.y
+	var h := 2.9
+	boss_sprite = AnimatedSprite3D.new()
+	boss_sprite.sprite_frames = SpriteFrames.new()
+	boss_sprite.sprite_frames.remove_animation("default")
+	var dir := "res://assets/sprites/boss/"
+	var start := 0
+	for anim in ["idle", "walk", "attack"]:
+		var n := 2 if anim == "idle" else (4 if anim == "walk" else 6)
+		boss_sprite.sprite_frames.add_animation(anim)
+		boss_sprite.sprite_frames.set_animation_speed(anim, 3.0 if anim == "idle" else (7.0 if anim == "walk" else 10.0))
+		boss_sprite.sprite_frames.set_animation_loop(anim, anim != "attack")
+		for i in n:
+			boss_sprite.sprite_frames.add_frame(anim, load(dir + "bs" + str(start + i).pad_zeros(2) + ".png"))
+		start += n
+	boss_sprite.pixel_size = h / 620.0
+	boss_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	boss_sprite.shaded = false
+	boss_sprite.alpha_cut = AnimatedSprite3D.ALPHA_CUT_DISCARD
+	boss_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	boss_sprite.position = Vector3(0, h * 0.5, 0)
+	boss.add_child(boss_sprite)
+	boss_sprite.play("idle")
+	var sh := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(2.3, 1.5)
+	sh.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _soft_shadow()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh.material_override = m
+	sh.rotation_degrees = Vector3(-90, 0, 0)
+	sh.position = Vector3(0, 0.03, 0)
+	boss.add_child(sh)
+	_boss_play("Idle")
+	print("BOSS sprite ready")
+
+func _soft_shadow() -> ImageTexture:
+	var s := 128
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var dx := (float(x) / s - 0.5) * 2.0
+			var dy := (float(y) / s - 0.5) * 2.0
+			var d := sqrt(dx * dx + dy * dy)
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = pow(a, 1.6) * 0.55
+			img.set_pixel(x, y, Color(0, 0, 0, a))
+	return ImageTexture.create_from_image(img)
+
 func _build_boss() -> void:
+	if sprite_hero and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://assets/sprites/boss")):
+		_build_boss_sprite()
+		return
 	# the boss runs on its own copy of the animation library so the hero and the
 	# enemy can play different clips at the same time
 	var bs_scene: PackedScene = load("res://assets/models/ual/AnimationLibrary_Godot_Standard.gltf")
@@ -305,6 +365,16 @@ func _build_boss() -> void:
 	print("BOSS guardian ready skel=", bskel != null)
 
 func _boss_play(clip: String) -> void:
+	if boss_sprite != null:
+		var n := clip.to_lower()
+		var a := "idle"
+		if n.find("walk") >= 0 or n.find("run") >= 0:
+			a = "walk"
+		elif n.find("attack") >= 0 or n.find("punch") >= 0 or n.find("sword") >= 0 or n.find("death") >= 0:
+			a = "attack"
+		if boss_sprite.sprite_frames.has_animation(a):
+			boss_sprite.play(a)
+		return
 	if boss_ap == null:
 		return
 	var lib: AnimationLibrary = boss_ap.get_animation_library("")
