@@ -65,6 +65,13 @@ func _ready() -> void:
 
 	show_shelf()
 	_run_auto()
+	if "--savetest" in OS.get_cmdline_user_args():
+		gold = 123
+		cleared = {"wadi": 3}
+		levels = {"fire": 4}
+		save_game()
+		print("SAVETEST wrote, main_exists=", FileAccess.file_exists(SAVE_PATH), " bak_exists=", FileAccess.file_exists(SAVE_BAK))
+		get_tree().quit()
 
 
 func _notification(what: int) -> void:
@@ -401,26 +408,72 @@ func next_chapter(nid: String, ch: int) -> void:
 
 
 # ---------------------------------------------------------------- save
-func load_save() -> void:
-	if not FileAccess.file_exists("user://save.json"):
-		return
-	var f := FileAccess.open("user://save.json", FileAccess.READ)
-	if f == null:
-		return
-	var d = JSON.parse_string(f.get_as_text())
-	if typeof(d) == TYPE_DICTIONARY:
-		gold = int(d.get("gold", 0))
-		cleared = d.get("cleared", {})
-		levels = d.get("levels", {})
-		xps = d.get("xps", {})
-		last_play = d.get("last", {})
+const SAVE_PATH := "user://save.json"
+const SAVE_TMP := "user://save.json.tmp"
+const SAVE_BAK := "user://save.json.bak"
+const SAVE_VERSION := 2
 
+func _read_save(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var txt := f.get_as_text()
+	f.close()
+	var d = JSON.parse_string(txt)
+	if typeof(d) != TYPE_DICTIONARY:
+		return null
+	if not d.has("gold") and not d.has("cleared"):
+		return null
+	return d
+
+func _apply_save(d: Dictionary) -> void:
+	gold = int(d.get("gold", 0))
+	cleared = d.get("cleared", {})
+	levels = d.get("levels", {})
+	xps = d.get("xps", {})
+	last_play = d.get("last", {})
+
+func load_save() -> void:
+	var d = _read_save(SAVE_PATH)
+	var src := "main"
+	if d == null:
+		d = _read_save(SAVE_BAK)
+		src = "backup"
+	if d == null:
+		print("SAVE none")
+		return
+	_apply_save(d)
+	print("SAVE loaded from ", src, " v", int(d.get("v", 1)), " gold=", gold, " cleared=", cleared.size())
 
 func save_game() -> void:
-	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	var payload := {"v": SAVE_VERSION, "gold": gold, "cleared": cleared, "levels": levels, "xps": xps, "last": last_play}
+	var txt := JSON.stringify(payload)
+	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
+		push_warning("save: cannot open temp file")
 		return
-	f.store_string(JSON.stringify({"gold": gold, "cleared": cleared, "levels": levels, "xps": xps, "last": last_play}))
+	f.store_string(txt)
+	f.close()
+	if _read_save(SAVE_TMP) == null:
+		push_warning("save: temp file did not verify, keeping the old save")
+		return
+	if FileAccess.file_exists(SAVE_PATH):
+		var prev := FileAccess.get_file_as_string(SAVE_PATH)
+		if prev != "":
+			var b := FileAccess.open(SAVE_BAK, FileAccess.WRITE)
+			if b != null:
+				b.store_string(prev)
+				b.close()
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		return
+	if dir.file_exists("save.json"):
+		dir.remove("save.json")
+	var err := dir.rename("save.json.tmp", "save.json")
+	if err != OK:
+		push_warning("save: rename failed %d" % err)
 
 
 # ---------------------------------------------------------------- automated screenshots / smoke test
