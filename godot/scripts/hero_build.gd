@@ -21,11 +21,56 @@ func build(hero: Node3D, skel: Skeleton3D) -> void:
 	_body(skel)
 	_face(skel)
 	_gear(skel)
+	var before := _all_meshes(get_parent()).size()
+	_merge_attachments(skel)
+	var after := _all_meshes(get_parent()).size()
+	print("HERO parts before=", before, " after merge=", after)
 
 func _process(dt: float) -> void:
 	_t += dt
 	if _tail != null:
 		_tail.transform = _tail_base * Transform3D(Basis(Vector3.RIGHT, sin(_t * 1.7) * 0.07), Vector3.ZERO)
+
+func _merge_attachments(skel: Skeleton3D) -> void:
+	for ba in skel.get_children():
+		if not (ba is BoneAttachment3D):
+			continue
+		var groups := {}
+		for c in ba.get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+				var mi := c as MeshInstance3D
+				var key = mi.material_override
+				if not groups.has(key):
+					groups[key] = []
+				groups[key].append(mi)
+		for key in groups:
+			var items: Array = groups[key]
+			if items.size() < 2:
+				continue
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for mi in items:
+				var mm := (mi as MeshInstance3D).mesh
+				for si in mm.get_surface_count():
+					st.append_from(mm, si, (mi as MeshInstance3D).transform)
+			st.set_material(key)
+			var merged := st.commit()
+			var node := MeshInstance3D.new()
+			node.mesh = merged
+			node.material_override = key
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			ba.add_child(node)
+			for mi in items:
+				ba.remove_child(mi)
+				(mi as MeshInstance3D).queue_free()
+
+func _all_meshes(n: Node) -> Array:
+	var out := []
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		out += _all_meshes(c)
+	return out
 
 # ---------- helpers ----------
 
@@ -35,18 +80,30 @@ func _bpos(skel: Skeleton3D, bone: String) -> Vector3:
 		return Vector3.ZERO
 	return skel.get_bone_global_pose(i).origin
 
+var _ba_cache := {}
+
 func _attach_xf(skel: Skeleton3D, bone: String, node: Node3D, xf: Transform3D) -> void:
 	var bi := skel.find_bone(bone)
 	if bi < 0:
 		return
 	var bg := skel.get_bone_global_pose(bi)
-	var ba := BoneAttachment3D.new()
-	ba.bone_name = bone
-	skel.add_child(ba)
+	var ba: BoneAttachment3D
+	if _ba_cache.has(bone):
+		ba = _ba_cache[bone]
+	else:
+		ba = BoneAttachment3D.new()
+		ba.bone_name = bone
+		skel.add_child(ba)
+		_ba_cache[bone] = ba
 	node.transform = bg.affine_inverse() * xf
 	ba.add_child(node)
 
+var _mat_cache := {}
+
 func _toon(col: Color, rim := 0.35) -> ShaderMaterial:
+	var key := "%s|%.2f" % [col.to_html(), rim]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/toon.gdshader")
 	m.set_shader_parameter("albedo", col)
@@ -59,13 +116,19 @@ func _toon(col: Color, rim := 0.35) -> ShaderMaterial:
 	m.next_pass = ol
 	return m
 
+var _glow_cache := {}
+
 func _glow(col: Color) -> StandardMaterial3D:
+	var key := col.to_html()
+	if _glow_cache.has(key):
+		return _glow_cache[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.emission_enabled = true
 	m.emission = col
 	m.emission_energy_multiplier = 2.0
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow_cache[key] = m
 	return m
 
 func _seg(skel: Skeleton3D, bone: String, a: Vector3, b: Vector3, ra: float, rb: float, mat: Material, radial := 10) -> MeshInstance3D:
@@ -148,9 +211,13 @@ func _feather(len: float, w: float) -> ArrayMesh:
 # ---------- body ----------
 
 func _flat(col: Color) -> StandardMaterial3D:
+	var key := col.to_html()
+	if _glow_cache.has(key):
+		return _glow_cache[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow_cache[key] = m
 	return m
 
 func _body(skel: Skeleton3D) -> void:

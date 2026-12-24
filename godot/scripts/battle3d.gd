@@ -37,6 +37,10 @@ const CAST := {
 	"gate": {"clip": "Spell_Simple_Shoot", "pitch": 1.38},
 }
 
+var perf := false
+var perf_t := 0.0
+var perf_frames := 0
+
 var hero: Node3D
 var hero_skel: Skeleton3D
 var src_skel: Skeleton3D
@@ -110,6 +114,8 @@ func _ready() -> void:
 			touch_test = true
 		elif a == "--photo":
 			photo_mode = true
+		elif a == "--perf":
+			perf = true
 	_build_world()
 	_big_floor()
 	_build_hero()
@@ -1265,6 +1271,18 @@ func _photo(dt: float) -> void:
 		cam.look_at(hp + Vector3(0.0, 1.54, 0.0))
 
 func _process(dt: float) -> void:
+	if perf:
+		perf_t += dt
+		perf_frames += 1
+		if perf_t >= 4.0:
+			print("PERF fps=", Engine.get_frames_per_second(),
+				" draw_calls=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				" objects=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+				" prims=", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+				" nodes=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+				" mem_mb=", Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)
+			get_tree().quit()
+			return
 	if photo_mode:
 		_photo(dt)
 		return
