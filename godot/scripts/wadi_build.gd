@@ -194,69 +194,105 @@ static func _strata_color(y: float, noise2: FastNoiseLite, z: float) -> Color:
 
 
 static func _rocks(root: Node3D) -> void:
+	# one MultiMesh for every rock: 46 draw calls became 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261222
-	var mat := _rock_material()
+	var placements: Array = []
 	for i in 46:
 		var x := rng.randf_range(-13.0, 13.0)
 		var z := rng.randf_range(-74.0, 16.0)
 		if absf(x) < 5.5 and z < 12.0 and z > -26.0:
 			continue
 		var s := rng.randf_range(0.3, 1.7)
-		var r := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = s
-		sm.height = s * rng.randf_range(1.2, 2.1)
-		sm.radial_segments = 6
-		sm.rings = 3
-		r.mesh = sm
+		var h := s * rng.randf_range(1.2, 2.1)
 		var c: Color = STRATA[rng.randi_range(0, STRATA.size() - 1)]
-		var m := _rock_material()
-		m.vertex_color_use_as_albedo = false
-		m.albedo_color = c.darkened(rng.randf_range(0.0, 0.18))
-		r.material_override = m
-		r.position = Vector3(x, s * 0.3, z)
-		r.rotation_degrees = Vector3(rng.randf_range(-10, 10), rng.randf_range(0, 360), rng.randf_range(-10, 10))
-		r.scale = Vector3(rng.randf_range(0.8, 1.7), rng.randf_range(0.55, 1.15), rng.randf_range(0.8, 1.7))
-		root.add_child(r)
+		var rot := Vector3(rng.randf_range(-10, 10), rng.randf_range(0, 360), rng.randf_range(-10, 10))
+		var sc := Vector3(rng.randf_range(0.8, 1.7), rng.randf_range(0.55, 1.15), rng.randf_range(0.8, 1.7))
+		placements.append({
+			"pos": Vector3(x, s * 0.3, z),
+			"rot": rot,
+			"scale": Vector3(s * sc.x, h * 0.5 * sc.y, s * sc.z),
+			"color": c.darkened(rng.randf_range(0.0, 0.18)),
+		})
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 1.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	mm.mesh = sm
+	mm.instance_count = placements.size()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	for i in placements.size():
+		var p: Dictionary = placements[i]
+		var b := Basis.from_euler(Vector3(deg_to_rad(p["rot"].x), deg_to_rad(p["rot"].y), deg_to_rad(p["rot"].z)))
+		b = b.scaled(p["scale"])
+		mm.set_instance_transform(i, Transform3D(b, p["pos"]))
+		mm.set_instance_color(i, p["color"])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	root.add_child(mmi)
 
 
 static func _trees(root: Node3D) -> void:
+	# trunks and branches as two MultiMeshes instead of 32 separate meshes
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 771122
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.24, 0.17, 0.12)
-	mat.roughness = 0.95
+	var trunks: Array = []
+	var branches: Array = []
 	for i in 8:
 		var tx := rng.randf_range(-10.0, 10.0)
 		if absf(tx) < 3.0:
 			tx += 4.5 * signf(tx if tx != 0.0 else 1.0)
 		var tz := rng.randf_range(-58.0, 10.0)
 		var pos := Vector3(tx, 0, tz)
-		var trunk := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.05
-		cyl.bottom_radius = 0.16
-		cyl.height = rng.randf_range(2.6, 4.4)
-		cyl.radial_segments = 6
-		trunk.mesh = cyl
-		trunk.material_override = mat
-		trunk.position = pos + Vector3(0, cyl.height * 0.5, 0)
-		trunk.rotation_degrees = Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-7, 7))
-		root.add_child(trunk)
+		var th := rng.randf_range(2.6, 4.4)
+		trunks.append({
+			"pos": pos + Vector3(0, th * 0.5, 0),
+			"rot": Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-7, 7)),
+			"scale": Vector3(1, th, 1),
+		})
 		for b in 3:
-			var br := MeshInstance3D.new()
-			var c2 := CylinderMesh.new()
-			c2.top_radius = 0.015
-			c2.bottom_radius = 0.05
-			c2.height = rng.randf_range(0.9, 1.6)
-			c2.radial_segments = 5
-			br.mesh = c2
-			br.material_override = mat
+			var bl := rng.randf_range(0.9, 1.6)
 			var ang := rng.randf_range(0, TAU)
-			br.position = Vector3(pos.x + cos(ang) * 0.28, pos.y + cyl.height * rng.randf_range(0.55, 0.92), pos.z + sin(ang) * 0.28)
-			br.rotation = Vector3(rng.randf_range(0.7, 1.2), ang, 0)
-			root.add_child(br)
+			branches.append({
+				"pos": Vector3(pos.x + cos(ang) * 0.28, th * rng.randf_range(0.55, 0.92), pos.z + sin(ang) * 0.28),
+				"rot": Vector3(rad_to_deg(rng.randf_range(0.7, 1.2)), rad_to_deg(ang), 0),
+				"scale": Vector3(1, bl, 1),
+			})
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.24, 0.17, 0.12)
+	wood.roughness = 0.95
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.05
+	trunk_mesh.bottom_radius = 0.16
+	trunk_mesh.height = 1.0
+	trunk_mesh.radial_segments = 6
+	var branch_mesh := CylinderMesh.new()
+	branch_mesh.top_radius = 0.015
+	branch_mesh.bottom_radius = 0.05
+	branch_mesh.height = 1.0
+	branch_mesh.radial_segments = 5
+	for pair in [[trunks, trunk_mesh], [branches, branch_mesh]]:
+		var list: Array = pair[0]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = pair[1]
+		mm.instance_count = list.size()
+		for i in list.size():
+			var p: Dictionary = list[i]
+			var b := Basis.from_euler(Vector3(deg_to_rad(p["rot"].x), deg_to_rad(p["rot"].y), deg_to_rad(p["rot"].z)))
+			b = b.scaled(p["scale"])
+			mm.set_instance_transform(i, Transform3D(b, p["pos"]))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = wood
+		root.add_child(mmi)
 
 
 static func _gate(root: Node3D) -> void:
