@@ -31,14 +31,14 @@ var sprite_h := 2.0
 
 func setup(config: Dictionary) -> void:
 	cfg = config
-	if cfg.has("sprite_dir"):
-		_setup_sprite()
-		return
 	hp_max = float(cfg.get("hp", 40.0))
 	hp = hp_max
 	speed = float(cfg.get("speed", 1.2))
 	reach = float(cfg.get("reach", 2.2))
 	dmg = float(cfg.get("dmg", 6.0))
+	if cfg.has("sprite_dir"):
+		_setup_sprite()
+		return
 
 	var src_scene: PackedScene = load(UAL)
 	src = src_scene.instantiate()
@@ -89,6 +89,12 @@ func _setup_sprite() -> void:
 	var prefix := str(cfg.get("sprite_prefix", "f"))
 	var counts: Dictionary = cfg.get("sprite_counts", {"idle": 2, "walk": 4, "attack": 6})
 	var fps: Dictionary = cfg.get("sprite_fps", {"idle": 3.0, "walk": 8.0, "attack": 12.0})
+	# keep the walk cycle in step with how fast the enemy actually moves so the
+	# feet do not slide: frames per cycle x stride length = metres per cycle
+	var stride := float(cfg.get("sprite_stride", 0.9))
+	var walk_fps: float = clampf(speed / maxf(stride, 0.1), 3.0, 16.0)
+	if fps.has("walk"):
+		fps["walk"] = walk_fps
 	sprite = AnimatedSprite3D.new()
 	sprite.sprite_frames = SpriteFrames.new()
 	sprite.sprite_frames.remove_animation("default")

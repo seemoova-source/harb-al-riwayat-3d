@@ -46,7 +46,7 @@ func setup(h_m: float = 1.80) -> void:
 	sprite.sprite_frames = SpriteFrames.new()
 	sprite.sprite_frames.remove_animation("default")
 	_add_anim("idle", ["f00.png", "f01.png"], 3.0, true)
-	_add_anim("walk", ["w00.png", "w01.png", "w02.png", "w03.png", "w04.png", "w05.png", "w06.png", "w07.png"], 10.0, true, DIR_WALK)
+	_add_anim("walk", ["w00.png", "w01.png", "w02.png", "w03.png", "w04.png", "w05.png", "w06.png", "w07.png"], 6.5, true, DIR_WALK)
 	_add_anim("attack", ["atk0.png", "atk1.png", "atk2.png", "atk3.png"], 9.0, false)
 	sprite.pixel_size = height_m / FRAME_HEIGHT_PX
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED

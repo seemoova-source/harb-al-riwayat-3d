@@ -1670,7 +1670,7 @@ func _play_walk(dir: float) -> void:
 		hero.position += Vector3(0, 0, -1.15) * get_process_delta_time()
 		step_t -= get_process_delta_time()
 		if step_t <= 0.0:
-			step_t = 0.44
+			step_t = 0.61
 			step_side = 1 - step_side
 			var wav := "res://assets/audio/step_sand_1.wav" if step_side == 0 else "res://assets/audio/step_sand_2.wav"
 			_sfx(wav, hero.position + Vector3(0, 0.05, 0), -9.0, 0.94 + float(step_side) * 0.10)
