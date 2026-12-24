@@ -28,6 +28,7 @@ var _flinch: Tween
 var sprite: AnimatedSprite3D
 var sprite_mode := false
 var sprite_h := 2.0
+var voice: AudioStreamPlayer3D
 
 func setup(config: Dictionary) -> void:
 	cfg = config
@@ -116,6 +117,11 @@ func _setup_sprite() -> void:
 	sprite.position = Vector3(0, sprite_h * 0.5, 0)
 	add_child(sprite)
 	sprite.play("idle")
+	var ap3 := AudioStreamPlayer3D.new()
+	ap3.max_distance = 30.0
+	ap3.unit_size = 6.0
+	add_child(ap3)
+	voice = ap3
 	# soft contact shadow so the sprite sits on the ground instead of floating
 	var sh := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -255,6 +261,10 @@ func take_hit(amount: float, from: Vector3) -> void:
 	if dead:
 		return
 	hp = maxf(0.0, hp - amount)
+	if sprite_mode and sprite != null:
+		sprite.modulate = Color(1.9, 0.85, 0.85)
+		var ft := create_tween()
+		ft.tween_property(sprite, "modulate", Color(1, 1, 1), 0.18)
 	if _flinch and _flinch.is_valid():
 		_flinch.kill()
 	var dir := (global_position - from)
@@ -331,6 +341,15 @@ func _attack(target: Node3D) -> void:
 	busy = true
 	cd = 2.4
 	play(clip_for("attack"))
+	if sprite_mode and voice != null:
+		voice.stream = load("res://assets/audio/slash.wav")
+		voice.play()
+		var lunge := create_tween()
+		var fwd := (target.position - position)
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.BACK
+		lunge.tween_property(self, "position", position + fwd * 0.22, 0.14)
+		lunge.tween_property(self, "position", position, 0.30)
 	await get_tree().create_timer(0.55).timeout
 	if not dead and target != null and position.distance_to(target.position) < reach + 0.9:
 		var cb = cfg.get("on_hit", null)

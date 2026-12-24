@@ -108,6 +108,7 @@ var showcase := false
 var closecam := false
 var sprite_hero := false
 var perf_mode := false
+var win_test := false
 var hero_sprite: Node
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
@@ -148,6 +149,8 @@ func _ready() -> void:
 			sprite_hero = true
 		elif a == "--perf":
 			perf_mode = true
+		elif a == "--win":
+			win_test = true
 		elif a == "--closeup":
 			closeup = true
 		elif a.begins_with("--len="):
@@ -407,6 +410,9 @@ func _build_minions() -> void:
 		e.setup(cfg)
 		minions.append(e)
 	print("MINIONS ready n=", minions.size())
+	if win_test:
+		await get_tree().create_timer(1.0).timeout
+		_award_victory()
 	if perf_mode:
 		var t := Timer.new()
 		t.wait_time = 2.0
@@ -1472,9 +1478,81 @@ func _damage_boss(amount: float, col: Color) -> void:
 
 func _boss_down() -> void:
 	_boss_play("Death01")
-	await boss_ap.animation_finished
-	if boss_ap:
-		boss_ap.pause()
+	if boss_ap != null:
+		await boss_ap.animation_finished
+		if boss_ap:
+			boss_ap.pause()
+	else:
+		# sprite boss has no AnimationPlayer; give the fall-and-fade time to play
+		await get_tree().create_timer(1.5).timeout
+	_award_victory()
+
+func _award_victory() -> void:
+	# battle win pays into the same save the rest of the game uses
+	var gold := 120
+	var xp := 260
+	var path := "user://save.json"
+	var d: Dictionary = {}
+	for p in [path, "user://save.json.bak"]:
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var parsed = JSON.parse_string(f.get_as_text())
+		f.close()
+		if typeof(parsed) == TYPE_DICTIONARY and (parsed.has("gold") or parsed.has("cleared")):
+			d = parsed
+			break
+	d["v"] = 2
+	d["gold"] = int(d.get("gold", 0)) + gold
+	var xps: Dictionary = d.get("xps", {})
+	xps["wadi3d"] = int(xps.get("wadi3d", 0)) + xp
+	d["xps"] = xps
+	var cleared: Dictionary = d.get("cleared", {})
+	cleared["wadi3d"] = true
+	d["cleared"] = cleared
+	var tmp := "user://save.json.tmp"
+	var w := FileAccess.open(tmp, FileAccess.WRITE)
+	if w == null:
+		push_warning("victory: cannot open temp save")
+		return
+	w.store_string(JSON.stringify(d))
+	w.close()
+	var check := FileAccess.open(tmp, FileAccess.READ)
+	var ok := check != null and JSON.parse_string(check.get_as_text()) != null
+	if check != null:
+		check.close()
+	if not ok:
+		push_warning("victory: temp save did not verify, leaving the old save")
+		return
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		if dir.file_exists("save.json.bak"):
+			dir.remove("save.json.bak")
+		if dir.file_exists("save.json"):
+			dir.rename("save.json", "save.json.bak")
+		dir.rename("save.json.tmp", "save.json")
+	print("VICTORY gold+=", gold, " xp+=", xp, " total_gold=", int(d["gold"]), " wadi3d_xp=", int(xps["wadi3d"]))
+	_show_victory(gold, xp)
+
+func _show_victory(gold: int, xp: int) -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var l := Label.new()
+	l.text = "انتصار!  +%d ذهب   +%d خبرة" % [gold, xp]
+	l.add_theme_font_size_override("font_size", 64)
+	l.add_theme_color_override("font_color", Color(1.0, 0.86, 0.45))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", 18)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	l.offset_top = 96.0
+	l.offset_bottom = 216.0
+	l.text_direction = Control.TEXT_DIRECTION_RTL
+	layer.add_child(l)
+	var tw := create_tween()
+	tw.tween_interval(4.0)
+	tw.tween_property(l, "modulate:a", 0.0, 1.0)
 
 func _photo(dt: float) -> void:
 	photo_t += dt
