@@ -81,6 +81,10 @@ var flash: ColorRect
 var wide := 0.0
 var closeup := false
 var photo_mode := false
+var showcase := false
+var showcase_from := 0
+const SHOWCASE_STEP := 1.7
+const SHOWCASE_COUNT := 4
 var photo_t := 0.0
 var book_now := false
 var touch_test := false
@@ -107,6 +111,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--demo"):
 			demo = true
+		elif a.begins_with("--showcase="):
+			showcase = true
+			demo = true
+			showcase_from = int(a.substr(11))
 		elif a == "--closeup":
 			closeup = true
 		elif a.begins_with("--len="):
@@ -1320,6 +1328,15 @@ func _process(dt: float) -> void:
 		cd[k] = maxf(0.0, float(cd[k]) - dt)
 	if boss and boss_hp > 0.0:
 		pass
+	if showcase:
+		# side-on showcase camera so the hero and the target share the frame
+		var mid := hero.position + (boss.position - hero.position) * 0.45
+		var cpos := hero.position + Vector3(1.95, 2.05, 2.45)
+		cam.position = cam.position.lerp(cpos, 1.0 - pow(0.002, dt))
+		cam.look_at(mid + Vector3(0.0, 1.20, 0.0))
+		if demo:
+			_demo_step(dt)
+		return
 	if closeup and demo_t > 8.85:
 		# close inspection camera on the frost patch
 		var tgt := boss.position + Vector3(0, 0.22, 0) if boss else hero.position + Vector3(0, 0.2, -3.0)
@@ -1359,6 +1376,9 @@ func _process(dt: float) -> void:
 
 func _demo_step(dt: float) -> void:
 	demo_t += dt
+	if showcase:
+		_demo_showcase(dt)
+		return
 	if demo_t < 2.0:
 		_play_walk(1.0)
 	elif demo_t < 2.9:
@@ -1385,6 +1405,19 @@ func _demo_step(dt: float) -> void:
 			if book_shown:
 				book_shown = false
 				toggle_book()
+	if demo_t > demo_len:
+		get_tree().quit()
+
+func _demo_showcase(dt: float) -> void:
+	# tight showcase: four spells back to back, each named in the caption
+	demo_len = 0.8 + SHOWCASE_STEP * SHOWCASE_COUNT
+	if demo_t > 0.6:
+		var idx := showcase_from + int((demo_t - 0.6) / SHOWCASE_STEP)
+		if idx < showcase_from + SHOWCASE_COUNT and idx < DEMO_ORDER.size():
+			var sid := str(DEMO_ORDER[idx])
+			if not cd.has(sid):
+				_play_walk(0.0)
+				cast_spell(sid)
 	if demo_t > demo_len:
 		get_tree().quit()
 
