@@ -528,39 +528,39 @@ func _spawn_spell(s: Dictionary) -> void:
 	var to := boss.position + Vector3(0, 1.1, 0)
 	match id:
 		"fire":
-			_sfx("res://assets/audio/spell_fire.wav", from, 0.0, 1.00)
+			_sfx("res://assets/audio/spell_fire2.wav", from, 0.0, 1.00)
 			_projectile(from, to, col, 1.9, str(s["name"]))
 		"frost":
-			_sfx("res://assets/audio/spell_frost.wav", from, 0.0, 0.88)
+			_sfx("res://assets/audio/spell_frost2.wav", from, 0.0, 0.88)
 			_cone(from, col)
 			_ice_shards(to, col)
 			boss_slow = 3.0
 			_damage_boss(float(s["dmg"]), col)
 		"bolt":
-			_sfx("res://assets/audio/spell_bolt.wav", to, 0.0, 1.18)
+			_sfx("res://assets/audio/spell_bolt2.wav", to, 0.0, 1.18)
 			_bolt(to, col)
 			_damage_boss(float(s["dmg"]), col)
 		"shadow":
-			_sfx("res://assets/audio/hurt.wav", to, -6.0, 0.62)
+			_sfx("res://assets/audio/spell_shadow.wav", to, -3.0, 0.95)
 			_shadow_tendrils(to, col)
 			boss_slow = 3.2
 			_damage_boss(float(s["dmg"]), col)
 		"silence":
-			_sfx("res://assets/audio/spell_frost.wav", to, 0.0, 0.50)
+			_sfx("res://assets/audio/spell_silence.wav", to, -1.0, 1.00)
 			_silence_dome(to, col)
 			boss_slow = 2.6
 			_damage_boss(float(s["dmg"]), col)
 		"song":
-			_sfx("res://assets/audio/spell_fire.wav", from, -4.0, 1.55)
+			_sfx("res://assets/audio/spell_song.wav", from, -4.0, 1.00)
 			_song_notes(from, to, col)
 			_damage_boss(float(s["dmg"]), col)
 		"clock":
-			_sfx("res://assets/audio/win.wav", to, -8.0, 0.80)
+			_sfx("res://assets/audio/spell_clock.wav", to, -3.0, 1.00)
 			_clock_freeze(to, col)
 			boss_slow = 3.6
 			_damage_boss(float(s["dmg"]), col)
 		"gate":
-			_sfx("res://assets/audio/spell_bolt.wav", from, -2.0, 1.38)
+			_sfx("res://assets/audio/spell_gate.wav", from, -2.0, 1.00)
 			_aether_gate(from, to, col)
 			_damage_boss(float(s["dmg"]), col)
 
