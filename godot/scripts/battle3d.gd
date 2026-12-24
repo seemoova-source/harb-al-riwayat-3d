@@ -38,11 +38,11 @@ const ENEMY_TYPES := [
 
 const ENEMY_SPRITES := {
 	"crawler": {"sprite_dir": "res://assets/sprites/enemies/crawler/", "sprite_prefix": "cr",
-		"sprite_h": 1.05, "sprite_px": 420.0},
+		"sprite_h": 1.05, "sprite_px": 256.0},
 	"ogre": {"sprite_dir": "res://assets/sprites/enemies/ogre/", "sprite_prefix": "og",
-		"sprite_h": 2.35, "sprite_px": 520.0},
+		"sprite_h": 2.35, "sprite_px": 320.0},
 	"guard": {"sprite_dir": "res://assets/sprites/enemies/guard/", "sprite_prefix": "gd",
-		"sprite_h": 2.05, "sprite_px": 460.0},
+		"sprite_h": 2.05, "sprite_px": 320.0},
 }
 
 const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4)]
@@ -107,6 +107,7 @@ var photo_mode := false
 var showcase := false
 var closecam := false
 var sprite_hero := false
+var perf_mode := false
 var hero_sprite: Node
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
@@ -145,6 +146,8 @@ func _ready() -> void:
 			closecam = true
 		elif a == "--spritehero":
 			sprite_hero = true
+		elif a == "--perf":
+			perf_mode = true
 		elif a == "--closeup":
 			closeup = true
 		elif a.begins_with("--len="):
@@ -259,6 +262,14 @@ func _build_hero() -> void:
 	add_child(look)
 	look.build(hero, hero_skel)
 	print("ANIME HERO built, height=", haabb.size.y)
+
+func _perf_tick() -> void:
+	var fps := Performance.get_monitor(Performance.TIME_FPS)
+	var dc := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	var objs := Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+	var vmem := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+	var proc := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	print("PERF fps=%.1f drawcalls=%d objects=%d vram=%.1fMB cpu=%.2fms" % [fps, int(dc), int(objs), vmem, proc])
 
 func _build_hero_sprite() -> void:
 	# 2D anime sprite hero standing in the 3D arena
@@ -396,6 +407,12 @@ func _build_minions() -> void:
 		e.setup(cfg)
 		minions.append(e)
 	print("MINIONS ready n=", minions.size())
+	if perf_mode:
+		var t := Timer.new()
+		t.wait_time = 2.0
+		t.autostart = true
+		t.timeout.connect(_perf_tick)
+		add_child(t)
 
 func _target() -> Node3D:
 	# nearest living enemy: minions first, then the boss
