@@ -299,6 +299,21 @@ func _build_minions() -> void:
 		minions.append(e)
 	print("MINIONS ready n=", minions.size())
 
+func _target() -> Node3D:
+	# nearest living enemy: minions first, then the boss
+	var best: Node3D = null
+	var best_d := 1e9
+	for m in minions:
+		if m == null or not m.alive():
+			continue
+		var d: float = hero.global_position.distance_to(m.global_position)
+		if d < best_d:
+			best_d = d
+			best = m
+	if best != null:
+		return best
+	return boss
+
 func _hit_minions(at: Vector3, radius: float, amount: float, col: Color) -> void:
 	for m in minions:
 		if m == null or not m.alive():
@@ -582,7 +597,9 @@ func _spawn_spell(s: Dictionary) -> void:
 	var id := str(s["id"])
 	var col: Color = s["color"]
 	var from := hero.position + Vector3(0, 1.35, 0)
-	var to := boss.position + Vector3(0, 1.1, 0)
+	var tgt := _target()
+	var aim: Vector3 = tgt.global_position if tgt != null else boss.position
+	var to := aim + Vector3(0, 1.1, 0)
 	match id:
 		"fire":
 			_sfx("res://assets/audio/spell_fire2.wav", from, 0.0, 1.00)
@@ -1385,7 +1402,9 @@ func _process(dt: float) -> void:
 		if closecam:
 			# tight framing on the space between caster and target so the
 			# spell's own effect fills the frame
-			var impact := hero.position + (boss.position - hero.position) * 0.62
+			var t2 := _target()
+			var tp: Vector3 = t2.global_position if t2 != null else boss.position
+			var impact := hero.position + (tp - hero.position) * 0.62
 			cpos = impact + Vector3(2.9, 1.95, 3.6)
 			mid = impact
 		cam.position = cam.position.lerp(cpos, 1.0 - pow(0.002, dt))
@@ -1412,9 +1431,10 @@ func _process(dt: float) -> void:
 	var look := hero.position + Vector3(0.25, 1.18, -1.5)
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
-	for m in minions:
-		if m != null:
-			m.step_ai(dt, hero)
+	if not showcase:
+		for m in minions:
+			if m != null:
+				m.step_ai(dt, hero)
 	if not demo:
 		_boss_ai(dt)
 	if not demo and hero and state == "idle":
