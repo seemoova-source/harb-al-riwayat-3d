@@ -26,6 +26,18 @@ const SPELLS := [
 
 const DEMO_ORDER := ["fire", "shadow", "frost", "song", "bolt", "silence", "gate", "clock"]
 
+# three enemy types on the shared UAL rig: fast crawler, heavy ogre, armoured guard
+const ENEMY_TYPES := [
+	{"id": "crawler", "name": "زاحف الرمل", "model": "res://assets/models/Orc_Male.glb",
+	 "scale": 0.80, "tint": Color(0.62, 0.52, 0.92), "hp": 34.0, "speed": 3.1, "reach": 1.9, "dmg": 5.0},
+	{"id": "ogre", "name": "غول الوادي", "model": "res://assets/models/Orc_Male.glb",
+	 "scale": 1.50, "tint": Color(0.95, 0.72, 0.42), "hp": 85.0, "speed": 1.15, "reach": 2.7, "dmg": 12.0},
+	{"id": "guard", "name": "حارس الرماد", "model": "res://assets/models/boss_guardian.glb",
+	 "scale": 0.98, "tint": Color(0.72, 0.78, 0.95), "hp": 60.0, "speed": 1.55, "reach": 2.3, "dmg": 8.0},
+]
+
+const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4)]
+
 const CAST := {
 	"fire": {"clip": "Spell_Simple_Shoot", "pitch": 1.00},
 	"frost": {"clip": "Spell_Simple_Enter", "pitch": 0.88},
@@ -50,6 +62,7 @@ var src_skel: Skeleton3D
 var src_ap: AnimationPlayer
 var rt: Node
 var boss: Node3D
+var minions: Array = []
 var cam: Camera3D
 var hud: CanvasLayer
 var hero_hp_bar: ProgressBar
@@ -131,6 +144,7 @@ func _ready() -> void:
 	_big_floor()
 	_build_hero()
 	_build_boss()
+	_build_minions()
 	_build_camera()
 	_build_hud()
 	_build_book()
@@ -258,6 +272,28 @@ func _boss_play(clip: String) -> void:
 	if lib and lib.has_animation(clip):
 		boss_ap.play(clip)
 		boss_ap.seek(0.0, true)
+
+func _build_minions() -> void:
+	var script: GDScript = load("res://scripts/enemy.gd")
+	for i in ENEMY_TYPES.size():
+		var cfg: Dictionary = (ENEMY_TYPES[i] as Dictionary).duplicate()
+		cfg["on_hit"] = func(d: float): _hurt_hero(d)
+		var e: Node3D = Node3D.new()
+		e.set_script(script)
+		add_child(e)
+		e.position = ENEMY_SPOTS[i % ENEMY_SPOTS.size()]
+		e.setup(cfg)
+		minions.append(e)
+	print("MINIONS ready n=", minions.size())
+
+func _hit_minions(at: Vector3, radius: float, amount: float, col: Color) -> void:
+	for m in minions:
+		if m == null or not m.alive():
+			continue
+		if m.global_position.distance_to(at) <= radius:
+			m.take_hit(amount, at)
+			_dmg_number(amount, m.global_position + Vector3(0.0, 2.0, 0.0), col)
+			_sfx("res://assets/audio/hit.wav", m.global_position + Vector3(0, 1.0, 0), -2.0)
 
 func _build_camera() -> void:
 	cam = Camera3D.new()
@@ -571,6 +607,7 @@ func _spawn_spell(s: Dictionary) -> void:
 			_sfx("res://assets/audio/spell_gate.wav", from, -2.0, 1.00)
 			_aether_gate(from, to, col)
 			_damage_boss(float(s["dmg"]), col)
+	_hit_minions(to, 3.4, float(s["dmg"]) * 0.85, col)
 
 func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label: String) -> void:
 	var orb := MeshInstance3D.new()
@@ -1356,6 +1393,9 @@ func _process(dt: float) -> void:
 	var look := hero.position + Vector3(0.25, 1.18, -1.5)
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
+	for m in minions:
+		if m != null:
+			m.step_ai(dt, hero)
 	if not demo:
 		_boss_ai(dt)
 	if not demo and hero and state == "idle":
