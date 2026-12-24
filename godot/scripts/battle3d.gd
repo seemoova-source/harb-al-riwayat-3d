@@ -37,6 +37,9 @@ const CAST := {
 	"gate": {"clip": "Spell_Simple_Shoot", "pitch": 1.38},
 }
 
+var step_t := 0.0
+var step_side := 0
+
 var perf := false
 var perf_t := 0.0
 var perf_frames := 0
@@ -123,14 +126,23 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	_build_book()
-	var vs := get_viewport().get_visible_rect().size.x / 1280.0
-	hud.transform = Transform2D(0.0, Vector2(vs, vs), 0.0, Vector2.ZERO)
 	if book_now:
 		toggle_book()
 	if touch_test:
 		_run_touch_test()
 	if demo:
 		set_process(true)
+	if "--uidump" in OS.get_cmdline_user_args():
+		_uidump.call_deferred()
+
+func _uidump() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	print("UIDUMP canvas=", vs, " window=", DisplayServer.window_get_size())
+	print("UIDUMP boss_bar=", boss_hp_bar.get_global_rect())
+	for c in hud.get_children():
+		if c is Button:
+			print("UIDUMP btn ", (c as Button).text, " ", (c as Button).get_global_rect())
+	get_tree().quit()
 
 func _big_floor() -> void:
 	var g := MeshInstance3D.new()
@@ -251,8 +263,9 @@ func _build_hud() -> void:
 	add_child(hud)
 	var top := ColorRect.new()
 	top.color = Color(0.08, 0.07, 0.1, 0.55)
-	top.size = Vector2(1280, 74)
-	top.position = Vector2.ZERO
+	top.anchor_right = 1.0
+	top.offset_bottom = 74.0
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(top)
 
 	hero_hp_bar = ProgressBar.new()
@@ -266,7 +279,12 @@ func _build_hud() -> void:
 	boss_hp_bar.max_value = boss_hp_max
 	boss_hp_bar.value = boss_hp
 	boss_hp_bar.size = Vector2(360, 22)
-	boss_hp_bar.position = Vector2(880, 26)
+	boss_hp_bar.anchor_left = 1.0
+	boss_hp_bar.anchor_right = 1.0
+	boss_hp_bar.offset_left = -400.0
+	boss_hp_bar.offset_right = -40.0
+	boss_hp_bar.offset_top = 26.0
+	boss_hp_bar.offset_bottom = 48.0
 	hud.add_child(boss_hp_bar)
 
 	var l1 := Label.new()
@@ -275,12 +293,18 @@ func _build_hud() -> void:
 	hud.add_child(l1)
 	flash = ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.0)
-	flash.size = Vector2(1280, 720)
+	flash.anchor_right = 1.0
+	flash.anchor_bottom = 1.0
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(flash)
 	var l2 := Label.new()
 	l2.text = "حارس وادي السراج"
-	l2.position = Vector2(880, 2)
+	l2.anchor_left = 1.0
+	l2.anchor_right = 1.0
+	l2.offset_left = -400.0
+	l2.offset_right = -40.0
+	l2.offset_top = 2.0
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(l2)
 
 	# spell buttons: two columns of four on the right, so all eight fit
@@ -332,14 +356,16 @@ func _build_hud() -> void:
 	# virtual joystick for touch play (left half of the screen)
 	pad = JoyPad.new()
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.size = Vector2(1280, 720)
+	pad.anchor_right = 1.0
+	pad.anchor_bottom = 1.0
 	hud.add_child(pad)
 
 	# caption that names the spell being cast
 	caption = Label.new()
 	caption.text = ""
 	caption.position = Vector2(0, 86)
-	caption.size = Vector2(1280, 46)
+	caption.anchor_right = 1.0
+	caption.offset_bottom = 46.0
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.add_theme_font_size_override("font_size", 30)
 	caption.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -1424,6 +1450,12 @@ func _play_walk(dir: float) -> void:
 			_play("Idle")
 	if walking and hero and hero.position.z > -2.3:
 		hero.position += Vector3(0, 0, -1.15) * get_process_delta_time()
+		step_t -= get_process_delta_time()
+		if step_t <= 0.0:
+			step_t = 0.44
+			step_side = 1 - step_side
+			var wav := "res://assets/audio/step_sand_1.wav" if step_side == 0 else "res://assets/audio/step_sand_2.wav"
+			_sfx(wav, hero.position + Vector3(0, 0.05, 0), -9.0, 0.94 + float(step_side) * 0.10)
 
 func _meshes(n: Node) -> Array:
 	var out: Array = []
