@@ -165,8 +165,8 @@ func _body(skel: Skeleton3D) -> void:
 
 	_seg(skel, "Neck", neck - Vector3(0, 0.04, 0), head + Vector3(0, 0.02, 0), 0.040, 0.036, skin)
 	var hc := head + Vector3(0, 0.105, 0.010)
-	_ell(skel, "Head", hc, Vector3(0.084, 0.122, 0.093), skin, 24)
-	_ell(skel, "Head", hc + Vector3(0, -0.052, -0.006), Vector3(0.060, 0.058, 0.070), skin, 18)
+	_ell(skel, "Head", hc, Vector3(0.074, 0.112, 0.089), skin, 24)
+	_ell(skel, "Head", hc + Vector3(0, -0.058, -0.002), Vector3(0.036, 0.048, 0.056), skin, 18)
 	for s in [-1.0, 1.0]:
 		_ell(skel, "Head", hc + Vector3(s * 0.082, -0.006, 0.012), Vector3(0.014, 0.026, 0.020), skin, 10)
 
@@ -204,7 +204,7 @@ func _face(skel: Skeleton3D) -> void:
 	var head := _bpos(skel, "Head")
 	var hc := head + Vector3(0, 0.105, 0.010)
 	var hair := _toon(HAIR, 0.55)
-	_ell(skel, "Head", hc + Vector3(0, 0.020, 0.030), Vector3(0.090, 0.118, 0.090), hair, 20)
+	_ell(skel, "Head", hc + Vector3(0, 0.030, 0.026), Vector3(0.086, 0.116, 0.088), hair, 20)
 	var spikes := [
 		Vector3(-0.055, 0.115, 0.010), Vector3(0.0, 0.128, 0.012), Vector3(0.055, 0.115, 0.010),
 		Vector3(-0.080, 0.085, 0.030), Vector3(0.080, 0.085, 0.030),
@@ -215,18 +215,16 @@ func _face(skel: Skeleton3D) -> void:
 	for sp in spikes:
 		var tilt := -18.0 - float(k % 3) * 8.0
 		var yaw := float(k - 6) * 6.0
-		_cone(skel, "Head", hc + sp + Vector3(0, 0.045, 0), 0.030, 0.16 + float(k % 2) * 0.05, hair, Vector3(tilt, yaw, 0), 6)
+		_cone(skel, "Head", hc + sp + Vector3(0, 0.028, 0), 0.032, 0.15 + float(k % 2) * 0.05, hair, Vector3(tilt, yaw, 0), 6)
 		k += 1
-	var fm := StandardMaterial3D.new()
-	fm.albedo_texture = load("res://assets/textures/face_anime.png")
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	fm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/face.gdshader")
+	fm.set_shader_parameter("tex", load("res://assets/textures/face_anime.png"))
+	fm.set_shader_parameter("alpha_cut", 0.30)
 	var mi := MeshInstance3D.new()
-	mi.mesh = _face_patch(0.150, 0.148, 0.030)
+	mi.mesh = _face_patch(0.144, 0.182, 0.030)
 	mi.material_override = fm
-	_attach_xf(skel, "Head", mi, Transform3D(Basis.IDENTITY, hc + Vector3(0, -0.004, -0.100)))
+	_attach_xf(skel, "Head", mi, Transform3D(Basis.IDENTITY, hc + Vector3(0, -0.002, -0.094)))
 
 func _face_patch(w: float, h: float, bulge: float) -> ArrayMesh:
 	var nx := 12
@@ -279,15 +277,15 @@ func _gear(skel: Skeleton3D) -> void:
 	_box(skel, "Spine2", sp2 + Vector3(0, 0.075, 0.03), Vector3(0.30, 0.10, 0.24), coat, Vector3(-4, 0, 0))
 	_box(skel, "Spine2", sp2 + Vector3(0, 0.035, -0.108), Vector3(0.030, 0.13, 0.012), _glow(Color(0.95, 0.10, 0.06)))
 
-	var root := sp2 + Vector3(0, 0.03, 0.09)
+	var root := sp2 + Vector3(0, 0.115, 0.085)
 	for s in [-1.0, 1.0]:
 		for i in 11:
 			var f := float(i) / 10.0
 			var ang := deg_to_rad(20.0 + f * 55.0)
-			var dirv := Vector3(s * sin(ang) * 0.75, cos(ang) * 0.95, 0.55).normalized()
-			var ln := 0.60 - f * 0.28
+			var dirv := Vector3(s * sin(ang) * 0.92, cos(ang) * 0.92, 0.72).normalized()
+			var ln := 0.46 - f * 0.20
 			var mi := MeshInstance3D.new()
-			mi.mesh = _feather(ln, 0.105 - f * 0.045)
+			mi.mesh = _feather(ln, 0.150 - f * 0.062)
 			var x := dirv.cross(Vector3(0, 0, 1)).normalized()
 			var zz := x.cross(dirv).normalized()
 			var bs := Basis(x, dirv, zz)

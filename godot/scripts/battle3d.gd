@@ -178,6 +178,12 @@ func _build_hero() -> void:
 	_play("Idle")
 	for m in _meshes(hero):
 		m.visible = false
+	var _vis := 0
+	for m in _meshes(hero):
+		if (m as MeshInstance3D).visible:
+			_vis += 1
+			print("MESHES after hide still visible: ", (m as MeshInstance3D).name)
+	print("MESHES after hide visible count=", _vis)
 	var look = load("res://scripts/hero_build.gd").new()
 	add_child(look)
 	look.build(hero, hero_skel)
