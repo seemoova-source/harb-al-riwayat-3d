@@ -96,6 +96,8 @@ var closeup := false
 var photo_mode := false
 var showcase := false
 var closecam := false
+var sprite_hero := false
+var hero_sprite: Node
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
 const SHOWCASE_COUNT := 4
@@ -131,6 +133,8 @@ func _ready() -> void:
 			showcase_from = int(a.substr(11))
 		elif a == "--closecam":
 			closecam = true
+		elif a == "--spritehero":
+			sprite_hero = true
 		elif a == "--closeup":
 			closeup = true
 		elif a.begins_with("--len="):
@@ -145,7 +149,10 @@ func _ready() -> void:
 			perf = true
 	_build_world()
 	_big_floor()
-	_build_hero()
+	if sprite_hero:
+		_build_hero_sprite()
+	else:
+		_build_hero()
 	_build_boss()
 	_build_minions()
 	_build_camera()
@@ -242,6 +249,16 @@ func _build_hero() -> void:
 	add_child(look)
 	look.build(hero, hero_skel)
 	print("ANIME HERO built, height=", haabb.size.y)
+
+func _build_hero_sprite() -> void:
+	# 2D anime sprite hero standing in the 3D arena
+	hero = Node3D.new()
+	add_child(hero)
+	hero.position = Vector3(0, 0, 0)
+	hero_sprite = load("res://scripts/hero_sprite.gd").new()
+	hero.add_child(hero_sprite)
+	hero_sprite.call("setup", 1.80)
+	print("SPRITE HERO built")
 
 func _build_boss() -> void:
 	# the boss runs on its own copy of the animation library so the hero and the
@@ -1431,6 +1448,14 @@ func _process(dt: float) -> void:
 	var look := hero.position + Vector3(0.25, 1.18, -1.5)
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
+	if hero_sprite != null:
+		if state == "attack" or state == "cast":
+			hero_sprite.call("play_state", "attack")
+		elif walking:
+			hero_sprite.call("play_state", "walk")
+		else:
+			hero_sprite.call("play_state", "idle")
+		hero_sprite.call("face", Vector3.ZERO)
 	if not showcase:
 		for m in minions:
 			if m != null:
