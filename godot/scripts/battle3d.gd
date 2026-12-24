@@ -109,6 +109,8 @@ var closecam := false
 var sprite_hero := false
 var perf_mode := false
 var win_test := false
+var dmg_labels: Array = []
+var battle_over := false
 var hero_sprite: Node
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
@@ -1428,6 +1430,8 @@ func _sfx(path: String, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> voi
 	print("SFX ", path)
 
 func _dmg_number(amount: float, at: Vector3, col: Color) -> void:
+	if battle_over:
+		return
 	var l := Label3D.new()
 	l.text = "-%d" % int(round(amount))
 	l.font_size = 88
@@ -1438,11 +1442,19 @@ func _dmg_number(amount: float, at: Vector3, col: Color) -> void:
 	l.no_depth_test = true
 	l.position = at
 	add_child(l)
+	dmg_labels.append(l)
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(l, "position", at + Vector3(0.0, 1.25, 0.0), 0.9)
 	tw.tween_property(l, "modulate", Color(col.r, col.g, col.b, 0.0), 0.9)
 	tw.chain().tween_callback(l.queue_free)
+
+func _clear_dmg_numbers() -> void:
+	# the victory banner must read clean: drop any damage numbers still on screen
+	for l in dmg_labels:
+		if is_instance_valid(l):
+			l.queue_free()
+	dmg_labels.clear()
 
 func _hurt_hero(amount: float) -> void:
 	hero_hp = maxf(0.0, hero_hp - amount)
@@ -1488,6 +1500,7 @@ func _boss_down() -> void:
 	_award_victory()
 
 func _award_victory() -> void:
+	battle_over = true
 	# battle win pays into the same save the rest of the game uses
 	var gold := 120
 	var xp := 260
@@ -1531,6 +1544,7 @@ func _award_victory() -> void:
 		if dir.file_exists("save.json"):
 			dir.rename("save.json", "save.json.bak")
 		dir.rename("save.json.tmp", "save.json")
+	_clear_dmg_numbers()
 	print("VICTORY gold+=", gold, " xp+=", xp, " total_gold=", int(d["gold"]), " wadi3d_xp=", int(xps["wadi3d"]))
 	_show_victory(gold, xp)
 
