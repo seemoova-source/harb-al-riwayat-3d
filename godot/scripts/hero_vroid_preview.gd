@@ -1,8 +1,8 @@
 extends Node3D
 
-# Build the anime hero on the VRoid base mesh: keep the real anatomy and the
-# anime face, tint the materials, add an outline, and dress him with a lofted
-# coat / skirt / sleeves that follow the bones (no boxes, no plates).
+# Hero v2 on the VRoid anime base: masculine head tweaks, short swept-back hair,
+# layered armour (pauldrons, chest plate, bracers, greaves, belt) and a tapered
+# coat instead of the plain sack. Renders a full body and a face close-up.
 
 var cam: Camera3D
 var t := 0.0
@@ -12,7 +12,6 @@ var skel: Skeleton3D
 
 const MODEL := "res://assets/models/hero_vroid.glb"
 
-# ---------------------------------------------------------------- helpers
 func _meshes(n: Node) -> Array:
 	var out: Array = []
 	if n is MeshInstance3D:
@@ -30,36 +29,31 @@ func _find_skel(n: Node) -> Skeleton3D:
 			return s
 	return null
 
-func _outline(width := 0.004) -> ShaderMaterial:
+func _outline(w := 0.004) -> ShaderMaterial:
 	var ol := ShaderMaterial.new()
 	ol.shader = load("res://shaders/outline.gdshader")
-	ol.set_shader_parameter("width", width)
+	ol.set_shader_parameter("width", w)
 	ol.set_shader_parameter("line_color", Color(0.06, 0.04, 0.05))
 	return ol
 
-func _cloth_mat(col: Color, rim := 0.22) -> ShaderMaterial:
+func _mat(col: Color, rim := 0.20, metal := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/toon.gdshader")
 	m.set_shader_parameter("albedo", col)
 	m.set_shader_parameter("rim_amount", rim)
-	m.set_shader_parameter("rim_color", Color(0.9, 0.22, 0.14))
+	m.set_shader_parameter("rim_color", Color(0.92, 0.24, 0.15))
 	m.next_pass = _outline(0.005)
 	return m
 
-func _skin_tint(name: String) -> Color:
-	var n := name.to_lower()
-	if n.contains("hair"):
-		return Color(0.10, 0.09, 0.11)
-	if n.contains("skin") or n.contains("body") or n.contains("face_00") or n.contains("facebrow"):
-		return Color(0.98, 0.86, 0.78)
-	if n.contains("eye") or n.contains("mouth") or n.contains("eyeline"):
+func _skin_tint(low: String) -> Color:
+	if low.contains("hair"):
+		return Color(0.07, 0.06, 0.08)
+	if low.contains("eye") or low.contains("mouth") or low.contains("eyeline") or low.contains("brow"):
 		return Color(1, 1, 1)
-	return Color(1, 1, 1)
+	return Color(0.96, 0.84, 0.76)
 
-# ---------------------------------------------------------------- lofted cloth
-# rings: Array of {y: float, rx: float, rz: float, fold: float}
-# open_front: leaves an angular gap at the front (the coat opens)
-func _loft(rings: Array, seg: int, gap_deg: float, col: Color) -> ArrayMesh:
+# ---- lofted surface: rings of {y, rx, rz, fold}, optional angular gap
+func _loft(rings: Array, seg: int, gap_deg: float, mat: Material) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var gap := deg_to_rad(gap_deg)
@@ -70,10 +64,8 @@ func _loft(rings: Array, seg: int, gap_deg: float, col: Color) -> ArrayMesh:
 		var row: Array = []
 		for s in seg + 1:
 			var a: float = start + span * float(s) / float(seg)
-			var fold: float = 1.0 + float(r.get("fold", 0.0)) * sin(a * 7.0)
-			var x: float = cos(a) * float(r["rx"]) * fold
-			var z: float = sin(a) * float(r["rz"]) * fold
-			row.append(Vector3(x, float(r["y"]), z))
+			var fold: float = 1.0 + float(r.get("fold", 0.0)) * sin(a * 6.0)
+			row.append(Vector3(cos(a) * float(r["rx"]) * fold, float(r["y"]), sin(a) * float(r["rz"]) * fold))
 		grid.append(row)
 	for i in rings.size() - 1:
 		for s in seg:
@@ -82,11 +74,10 @@ func _loft(rings: Array, seg: int, gap_deg: float, col: Color) -> ArrayMesh:
 			var c: Vector3 = grid[i + 1][s + 1]
 			var d: Vector3 = grid[i + 1][s]
 			for v in [a, b, c, a, c, d]:
-				st.set_uv(Vector2(v.x * 0.5 + 0.5, v.y))
+				st.set_uv(Vector2(v.x + 0.5, v.y))
 				st.add_vertex(v)
 	st.generate_normals()
 	var mesh := st.commit()
-	var mat := _cloth_mat(col)
 	mesh.surface_set_material(0, mat)
 	return mesh
 
@@ -103,7 +94,34 @@ func _attach(mesh: Mesh, bone: String, off := Vector3.ZERO) -> MeshInstance3D:
 	mi.position = off
 	return mi
 
-# ---------------------------------------------------------------- build
+# short wedge strand for the hair
+func _strand(len: float, wid: float, thick: float, mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 4
+	var prev: Array = []
+	for i in seg + 1:
+		var f := float(i) / float(seg)
+		var w := wid * (1.0 - 0.75 * f)
+		var y := -len * f
+		var z := -0.02 * f * f
+		var cur := [
+			Vector3(-w, y, z + thick),
+			Vector3(w, y, z + thick),
+			Vector3(w * 0.85, y, z - thick),
+			Vector3(-w * 0.85, y, z - thick),
+		]
+		if i > 0:
+			for k in 4:
+				var k2 := (k + 1) % 4
+				for v in [prev[k], prev[k2], cur[k2], prev[k], cur[k2], cur[k]]:
+					st.add_vertex(v)
+		prev = cur
+	st.generate_normals()
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
 func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
@@ -111,20 +129,19 @@ func _ready() -> void:
 	e.background_color = Color(0.09, 0.10, 0.13)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.62, 0.64, 0.74)
-	e.ambient_light_energy = 0.55
+	e.ambient_light_energy = 0.6
 	env.environment = e
 	add_child(env)
 	var key := DirectionalLight3D.new()
 	key.light_color = Color(1.0, 0.96, 0.90)
-	key.light_energy = 1.15
+	key.light_energy = 1.3
 	key.rotation_degrees = Vector3(-26, 34, 0)
 	add_child(key)
 	var rim := DirectionalLight3D.new()
 	rim.light_color = Color(0.60, 0.74, 1.0)
-	rim.light_energy = 1.5
+	rim.light_energy = 1.7
 	rim.rotation_degrees = Vector3(-10, 200, 0)
 	add_child(rim)
-
 	var floor_mesh := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(16, 16)
@@ -146,22 +163,16 @@ func _ready() -> void:
 		var b: AABB = mm.global_transform * mm.mesh.get_aabb()
 		aabb = b if first else aabb.merge(b)
 		first = false
-	var sc := 1.80 / aabb.size.y if aabb.size.y > 0.01 else 1.0
-	hero.scale = Vector3.ONE * sc
+	hero.scale = Vector3.ONE * (1.80 / aabb.size.y)
 	skel = _find_skel(hero)
 
-	# A-pose: arms down and slightly out
-	if skel != null:
-		for pair in [["J_Bip_L_UpperArm", 1.0], ["J_Bip_R_UpperArm", -1.0]]:
-			var i := skel.find_bone(pair[0])
-			if i >= 0:
-				skel.set_bone_pose_rotation(i, Quaternion(Vector3(0, 0, 1), deg_to_rad(55.0) * float(pair[1])))
-		for pair in [["J_Bip_L_LowerArm", 1.0], ["J_Bip_R_LowerArm", -1.0]]:
-			var i := skel.find_bone(pair[0])
-			if i >= 0:
-				skel.set_bone_pose_rotation(i, Quaternion(Vector3(0, 0, 1), deg_to_rad(12.0) * float(pair[1])))
+	var dark := Color(0.12, 0.12, 0.16)
+	var steel := Color(0.34, 0.35, 0.40)
+	var crimson := Color(0.44, 0.06, 0.10)
+	var leather := Color(0.24, 0.17, 0.12)
+	var hair_mat := _mat(Color(0.09, 0.08, 0.10), 0.0)
 
-	# materials: keep the anime face texture, tint skin and hair, add outline
+	# --- materials on the base body
 	for mi in _meshes(hero):
 		var m := mi as MeshInstance3D
 		if m.mesh == null:
@@ -174,17 +185,15 @@ func _ready() -> void:
 				tex = sm.albedo_texture
 				nm = sm.resource_name
 			var low := (nm + " " + m.name).to_lower()
-			if nm == "":
-				low = ("skin body " if m.name.to_lower().contains("body") else "face ") + m.name.to_lower()
 			var mat := ShaderMaterial.new()
 			mat.shader = load("res://shaders/toon_tex.gdshader")
 			if tex != null:
 				mat.set_shader_parameter("tex", tex)
 			mat.set_shader_parameter("tint", _skin_tint(low))
-			var rim_amt := 0.18
+			var ra := 0.16
 			if low.contains("eye") or low.contains("mouth") or low.contains("brow") or low.contains("hair"):
-				rim_amt = 0.0
-			mat.set_shader_parameter("rim_amount", rim_amt)
+				ra = 0.0
+			mat.set_shader_parameter("rim_amount", ra)
 			mat.set_shader_parameter("rim_color", Color(0.95, 0.24, 0.16))
 			mat.set_shader_parameter("glow", 0.0)
 			mat.next_pass = _outline(0.003)
@@ -192,53 +201,100 @@ func _ready() -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	if skel != null:
-		# torso coat: chest down to the hips, open at the front
-		var torso := [
-			{"y": 1.42, "rx": 0.20, "rz": 0.13, "fold": 0.02},
-			{"y": 1.24, "rx": 0.22, "rz": 0.15, "fold": 0.03},
-			{"y": 1.02, "rx": 0.19, "rz": 0.14, "fold": 0.03},
-			{"y": 0.92, "rx": 0.18, "rz": 0.13, "fold": 0.02},
+		# A-pose so the arms are not stuck out
+		for pair in [["J_Bip_L_UpperArm", 1.0], ["J_Bip_R_UpperArm", -1.0]]:
+			var ai := skel.find_bone(pair[0])
+			if ai >= 0:
+				skel.set_bone_pose_rotation(ai, Quaternion(Vector3(0, 0, 1), deg_to_rad(58.0) * float(pair[1])))
+		for pair in [["J_Bip_L_LowerArm", 1.0], ["J_Bip_R_LowerArm", -1.0]]:
+			var bi := skel.find_bone(pair[0])
+			if bi >= 0:
+				skel.set_bone_pose_rotation(bi, Quaternion(Vector3(0, 0, 1), deg_to_rad(14.0) * float(pair[1])))
+		# masculine head: a touch wider, a touch shorter
+		var hi := skel.find_bone("J_Bip_C_Head")
+		if hi >= 0:
+			skel.set_bone_pose_scale(hi, Vector3(1.06, 0.97, 1.04))
+		var neck := skel.find_bone("J_Bip_C_Neck")
+		if neck >= 0:
+			skel.set_bone_pose_scale(neck, Vector3(1.10, 1.0, 1.10))
+
+		# short swept-back hair: strands over the crown, sides and nape
+		var head := BoneAttachment3D.new()
+		head.bone_name = "J_Bip_C_Head"
+		var host := skel.get_parent() as Node3D
+		if host == null:
+			host = skel
+		host.add_child(head)
+		var rows := [
+			{"y": 0.150, "z": 0.030, "n": 7, "len": 0.17, "w": 0.034, "tilt": 8.0},
+			{"y": 0.115, "z": 0.055, "n": 7, "len": 0.15, "w": 0.030, "tilt": 16.0},
+			{"y": 0.075, "z": 0.070, "n": 6, "len": 0.12, "w": 0.026, "tilt": 24.0},
 		]
-		_attach(_loft(torso, 26, 26.0, Color(0.13, 0.13, 0.17)), "J_Bip_C_Spine")
-		# long skirt of the coat, hips down past the knee, wider at the hem
-		var skirt := [
-			{"y": 0.98, "rx": 0.20, "rz": 0.15, "fold": 0.02},
-			{"y": 0.76, "rx": 0.26, "rz": 0.20, "fold": 0.05},
-			{"y": 0.54, "rx": 0.31, "rz": 0.24, "fold": 0.06},
-			{"y": 0.30, "rx": 0.35, "rz": 0.28, "fold": 0.07},
-		]
-		_attach(_loft(skirt, 28, 40.0, Color(0.16, 0.10, 0.12)), "J_Bip_C_Hips")
-		# shoulder mantle over the coat
-		var mantle := [
-			{"y": 1.50, "rx": 0.24, "rz": 0.17, "fold": 0.02},
-			{"y": 1.36, "rx": 0.30, "rz": 0.22, "fold": 0.04},
-			{"y": 1.18, "rx": 0.33, "rz": 0.24, "fold": 0.05},
-		]
-		_attach(_loft(mantle, 28, 20.0, Color(0.10, 0.10, 0.13)), "J_Bip_C_Chest")
-		var belt := [
-			{"y": 0.97, "rx": 0.205, "rz": 0.155, "fold": 0.0},
-			{"y": 0.90, "rx": 0.205, "rz": 0.155, "fold": 0.0},
-		]
-		_attach(_loft(belt, 24, 0.0, Color(0.30, 0.22, 0.12)), "J_Bip_C_Hips")
+		for row in rows:
+			var n: int = row["n"]
+			for i in n:
+				var f := (float(i) / float(n - 1)) - 0.5
+				var mi := MeshInstance3D.new()
+				mi.mesh = _strand(row["len"], row["w"], 0.012, hair_mat)
+				mi.position = Vector3(f * 0.15, row["y"], row["z"])
+				mi.rotation_degrees = Vector3(float(row["tilt"]), 180.0 - f * 30.0, f * 22.0)
+				head.add_child(mi)
+
+		# --- armour
+		# pauldrons: two shells sitting on the shoulders
+		for pair in [["J_Bip_L_UpperArm", 1.0], ["J_Bip_R_UpperArm", -1.0]]:
+			var s := float(pair[1])
+			var pd := _loft([
+				{"y": 0.10, "rx": 0.085, "rz": 0.095, "fold": 0.0},
+				{"y": 0.02, "rx": 0.125, "rz": 0.135, "fold": 0.03},
+				{"y": -0.06, "rx": 0.135, "rz": 0.145, "fold": 0.04},
+				{"y": -0.10, "rx": 0.120, "rz": 0.130, "fold": 0.03},
+			], 18, 0.0, _mat(steel, 0.28))
+			_attach(pd, pair[0])
+		# chest plate over the coat
+		var chest := _loft([
+			{"y": 1.46, "rx": 0.20, "rz": 0.135, "fold": 0.01},
+			{"y": 1.32, "rx": 0.235, "rz": 0.16, "fold": 0.02},
+			{"y": 1.14, "rx": 0.215, "rz": 0.15, "fold": 0.02},
+			{"y": 1.02, "rx": 0.19, "rz": 0.135, "fold": 0.01},
+		], 24, 18.0, _mat(steel, 0.24))
+		_attach(chest, "J_Bip_C_Spine")
+		# coat: torso layer and a tapered skirt with a crimson lining
+		var coat := _loft([
+			{"y": 1.44, "rx": 0.215, "rz": 0.145, "fold": 0.02},
+			{"y": 1.20, "rx": 0.235, "rz": 0.165, "fold": 0.03},
+			{"y": 0.98, "rx": 0.215, "rz": 0.150, "fold": 0.03},
+		], 26, 30.0, _mat(dark, 0.18))
+		_attach(coat, "J_Bip_C_Spine")
+		var skirt := _loft([
+			{"y": 1.00, "rx": 0.205, "rz": 0.145, "fold": 0.02},
+			{"y": 0.80, "rx": 0.245, "rz": 0.180, "fold": 0.04},
+			{"y": 0.58, "rx": 0.290, "rz": 0.215, "fold": 0.05},
+			{"y": 0.36, "rx": 0.320, "rz": 0.245, "fold": 0.06},
+		], 26, 26.0, _mat(crimson, 0.20))
+		_attach(skirt, "J_Bip_C_Hips")
+		# belt
+		var belt := _loft([
+			{"y": 1.03, "rx": 0.215, "rz": 0.155, "fold": 0.0},
+			{"y": 0.96, "rx": 0.215, "rz": 0.155, "fold": 0.0},
+		], 22, 0.0, _mat(leather, 0.10))
+		_attach(belt, "J_Bip_C_Hips")
+		# bracers and greaves
+		for pair in [["J_Bip_L_LowerArm", "J_Bip_R_LowerArm", "J_Bip_L_LowerLeg", "J_Bip_R_LowerLeg"]]:
+			pass
+		for bn in ["J_Bip_L_LowerArm", "J_Bip_R_LowerArm"]:
+			var br := _loft([
+				{"y": -0.06, "rx": 0.062, "rz": 0.062, "fold": 0.0},
+				{"y": -0.20, "rx": 0.055, "rz": 0.055, "fold": 0.0},
+			], 14, 0.0, _mat(steel, 0.22))
+			_attach(br, bn)
 		for bn in ["J_Bip_L_LowerLeg", "J_Bip_R_LowerLeg"]:
-			var boot := _loft([
-				{"y": -0.02, "rx": 0.075, "rz": 0.075, "fold": 0.0},
-				{"y": -0.30, "rx": 0.082, "rz": 0.082, "fold": 0.0},
-				{"y": -0.44, "rx": 0.075, "rz": 0.080, "fold": 0.0},
-			], 16, 0.0, Color(0.09, 0.09, 0.11))
-			_attach(boot, bn)
-		# sleeves: upper arm and forearm, tapered
-		for side in [["J_Bip_L_UpperArm", "J_Bip_L_LowerArm", 1.0], ["J_Bip_R_UpperArm", "J_Bip_R_LowerArm", -1.0]]:
-			var up := _loft([
-				{"y": 0.0, "rx": 0.075, "rz": 0.075, "fold": 0.0},
-				{"y": -0.26, "rx": 0.065, "rz": 0.065, "fold": 0.02},
-			], 16, 0.0, Color(0.13, 0.13, 0.17))
-			var low := _loft([
-				{"y": 0.0, "rx": 0.062, "rz": 0.062, "fold": 0.02},
-				{"y": -0.24, "rx": 0.052, "rz": 0.052, "fold": 0.0},
-			], 16, 0.0, Color(0.13, 0.13, 0.17))
-			_attach(up, side[0])
-			_attach(low, side[1])
+			var gv := _loft([
+				{"y": -0.05, "rx": 0.072, "rz": 0.072, "fold": 0.0},
+				{"y": -0.28, "rx": 0.078, "rz": 0.080, "fold": 0.0},
+				{"y": -0.42, "rx": 0.082, "rz": 0.090, "fold": 0.0},
+			], 14, 0.0, _mat(dark, 0.20))
+			_attach(gv, bn)
 
 	cam = Camera3D.new()
 	cam.fov = 30.0
@@ -247,15 +303,15 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	if shot == 0:
-		cam.position = Vector3(0.30, 1.05, -3.5)
-		cam.look_at(Vector3(0, 1.02, 0))
+		cam.position = Vector3(0.28, 1.02, -3.3)
+		cam.look_at(Vector3(0, 1.00, 0))
 	else:
 		var h := Vector3(0, 1.66, 0)
 		if skel != null:
 			var i := skel.find_bone("J_Bip_C_Head")
 			if i >= 0:
 				h = skel.global_transform * skel.get_bone_global_pose(i).origin
-		cam.position = h + Vector3(0.05, 0.06, -0.60)
-		cam.look_at(h + Vector3(0, -0.02, 0))
+		cam.position = h + Vector3(0.04, 0.04, -0.52)
+		cam.look_at(h + Vector3(0, -0.01, 0))
 	if t > 1.0 and shot == 0:
 		shot = 1
