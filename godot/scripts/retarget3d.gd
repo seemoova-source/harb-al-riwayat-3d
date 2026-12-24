@@ -94,6 +94,23 @@ const MAP_UE := {
 
 var map: Dictionary = MAP
 
+func _tfind(name: String) -> int:
+	# Mixamo skeletons prefix every bone with "mixamorig:"; accept both forms
+	var i := tgt.find_bone(name)
+	if i >= 0:
+		return i
+	for pre in ["mixamorig:", "mixamorig_", "mixamorig"]:
+		i = tgt.find_bone(pre + name)
+		if i >= 0:
+			return i
+	for b in tgt.get_bone_count():
+		var bn := tgt.get_bone_name(b)
+		var tail := bn.substr(bn.rfind(":") + 1)
+		tail = tail.substr(tail.rfind("_") + 1)
+		if tail == name:
+			return b
+	return -1
+
 func setup(s: Skeleton3D, t: Skeleton3D) -> void:
 	src = s
 	tgt = t
@@ -103,7 +120,7 @@ func setup(s: Skeleton3D, t: Skeleton3D) -> void:
 	hip_index = -1
 	for k in map.keys():
 		var si := src.find_bone(String(k))
-		var ti := tgt.find_bone(String(map[k]))
+		var ti := _tfind(String(map[k]))
 		if si < 0 or ti < 0:
 			continue
 		var srest := src.get_bone_global_rest(si)
@@ -114,7 +131,7 @@ func setup(s: Skeleton3D, t: Skeleton3D) -> void:
 	# sort so parents come before children (by depth)
 	items.sort_custom(func(a, b): return _depth(a["t"]) < _depth(b["t"]))
 	var hip_si := src.find_bone("DEF-hips")
-	var hip_ti := tgt.find_bone(String(map.get("DEF-hips", "Hips")))
+	var hip_ti := _tfind(String(map.get("DEF-hips", "Hips")))
 	if hip_si >= 0 and hip_ti >= 0:
 		var sh: float = src.get_bone_global_rest(hip_si).origin.y
 		var th: float = tgt.get_bone_global_rest(hip_ti).origin.y
