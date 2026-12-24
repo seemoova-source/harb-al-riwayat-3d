@@ -179,6 +179,7 @@ func _build_hero() -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	rt = load("res://scripts/retarget3d.gd").new()
+	rt.process_priority = 10
 	add_child(rt)
 	rt.setup(src_skel, hero_skel)
 	_play("Idle")
@@ -387,14 +388,17 @@ func toggle_book() -> void:
 	spellbook_open = not spellbook_open
 	book_panel.visible = spellbook_open
 
-func _play(clip: String) -> void:
+func _play(clip: String, blend := 0.16) -> void:
 	if src_ap == null:
 		return
 	var lib: AnimationLibrary = src_ap.get_animation_library("")
 	if lib == null or not lib.has_animation(clip):
 		return
-	src_ap.play(clip)
-	src_ap.seek(0.0, true)
+	if blend > 0.0:
+		src_ap.play(clip, blend)
+	else:
+		src_ap.play(clip)
+		src_ap.seek(0.0, true)
 
 func _run_touch_test() -> void:
 	await get_tree().create_timer(0.4).timeout
