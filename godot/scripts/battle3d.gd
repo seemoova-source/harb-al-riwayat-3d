@@ -36,6 +36,15 @@ const ENEMY_TYPES := [
 	 "scale": 0.98, "tint": Color(0.72, 0.78, 0.95), "hp": 60.0, "speed": 1.55, "reach": 2.3, "dmg": 8.0},
 ]
 
+const ENEMY_SPRITES := {
+	"crawler": {"sprite_dir": "res://assets/sprites/enemies/crawler/", "sprite_prefix": "cr",
+		"sprite_h": 1.05, "sprite_px": 420.0},
+	"ogre": {"sprite_dir": "res://assets/sprites/enemies/ogre/", "sprite_prefix": "og",
+		"sprite_h": 2.35, "sprite_px": 520.0},
+	"guard": {"sprite_dir": "res://assets/sprites/enemies/guard/", "sprite_prefix": "gd",
+		"sprite_h": 2.05, "sprite_px": 460.0},
+}
+
 const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4)]
 
 const CAST := {
@@ -308,6 +317,8 @@ func _build_minions() -> void:
 	for i in ENEMY_TYPES.size():
 		var cfg: Dictionary = (ENEMY_TYPES[i] as Dictionary).duplicate()
 		cfg["on_hit"] = func(d: float): _hurt_hero(d)
+		if sprite_hero and ENEMY_SPRITES.has(str(cfg.get("id", ""))):
+			cfg.merge(ENEMY_SPRITES[str(cfg["id"])], true)
 		var e: Node3D = Node3D.new()
 		e.set_script(script)
 		add_child(e)

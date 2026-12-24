@@ -25,9 +25,15 @@ var cd := 1.6
 var home := Vector3.ZERO
 
 var _flinch: Tween
+var sprite: AnimatedSprite3D
+var sprite_mode := false
+var sprite_h := 2.0
 
 func setup(config: Dictionary) -> void:
 	cfg = config
+	if cfg.has("sprite_dir"):
+		_setup_sprite()
+		return
 	hp_max = float(cfg.get("hp", 40.0))
 	hp = hp_max
 	speed = float(cfg.get("speed", 1.2))
@@ -64,6 +70,72 @@ func setup(config: Dictionary) -> void:
 	if bool(cfg.get("gear", false)):
 		_add_gear()
 	play("Idle")
+
+func _sprite_anim(name: String) -> String:
+	var n := name.to_lower()
+	if n.find("death") >= 0 or n.find("die") >= 0:
+		return "die"
+	if n.find("walk") >= 0 or n.find("run") >= 0:
+		return "walk"
+	if n.find("punch") >= 0 or n.find("attack") >= 0 or n.find("kick") >= 0 or n.find("sword") >= 0:
+		return "attack"
+	return "idle"
+
+func _setup_sprite() -> void:
+	# 2D anime enemy standing in the 3D world, same pipeline as the hero sprite
+	sprite_mode = true
+	sprite_h = float(cfg.get("sprite_h", 2.0))
+	var dir := str(cfg["sprite_dir"])
+	var prefix := str(cfg.get("sprite_prefix", "f"))
+	var counts: Dictionary = cfg.get("sprite_counts", {"idle": 2, "walk": 4, "attack": 6})
+	var fps: Dictionary = cfg.get("sprite_fps", {"idle": 3.0, "walk": 8.0, "attack": 12.0})
+	sprite = AnimatedSprite3D.new()
+	sprite.sprite_frames = SpriteFrames.new()
+	sprite.sprite_frames.remove_animation("default")
+	var start := 0
+	for anim in ["idle", "walk", "attack"]:
+		var n := int(counts.get(anim, 2))
+		sprite.sprite_frames.add_animation(anim)
+		sprite.sprite_frames.set_animation_speed(anim, float(fps.get(anim, 8.0)))
+		sprite.sprite_frames.set_animation_loop(anim, anim != "attack")
+		for i in n:
+			var path := dir + prefix + str(start + i).pad_zeros(2) + ".png"
+			sprite.sprite_frames.add_frame(anim, load(path))
+		start += n
+	sprite.pixel_size = sprite_h / float(cfg.get("sprite_px", 420.0))
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.shaded = false
+	sprite.alpha_cut = AnimatedSprite3D.ALPHA_CUT_DISCARD
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sprite.position = Vector3(0, sprite_h * 0.5, 0)
+	add_child(sprite)
+	sprite.play("idle")
+	# soft contact shadow so the sprite sits on the ground instead of floating
+	var sh := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(sprite_h * 0.85, sprite_h * 0.55)
+	sh.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _soft_shadow_texture()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh.material_override = m
+	sh.rotation_degrees = Vector3(-90, 0, 0)
+	sh.position = Vector3(0, 0.03, 0)
+	add_child(sh)
+
+func _soft_shadow_texture() -> ImageTexture:
+	var s := 128
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var dx := (float(x) / s - 0.5) * 2.0
+			var dy := (float(y) / s - 0.5) * 2.0
+			var d := sqrt(dx * dx + dy * dy)
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = pow(a, 1.6) * 0.55
+			img.set_pixel(x, y, Color(0, 0, 0, a))
+	return ImageTexture.create_from_image(img)
 
 func _bone_with(part: String) -> String:
 	for i in skel.get_bone_count():
@@ -141,6 +213,8 @@ func _find_ap(n: Node) -> AnimationPlayer:
 	return null
 
 func clip_for(kind: String) -> String:
+	if sprite_mode:
+		return {"walk": "walk", "run": "walk", "attack": "attack", "idle": "idle"}.get(kind, "idle")
 	if ap == null:
 		return "Idle"
 	var names := ap.get_animation_list()
@@ -157,6 +231,13 @@ func clip_for(kind: String) -> String:
 	return "Idle"
 
 func play(name: String) -> void:
+	if sprite_mode:
+		if sprite == null:
+			return
+		var a := _sprite_anim(name)
+		if sprite.sprite_frames.has_animation(a):
+			sprite.play(a)
+		return
 	if ap == null:
 		return
 	var lib: AnimationLibrary = ap.get_animation_library("")
@@ -188,11 +269,26 @@ func die() -> void:
 	if dead:
 		return
 	dead = true
+	if sprite_mode:
+		_play_sprite_death()
+		return
 	play("Death01")
 	var tw := create_tween()
 	tw.tween_interval(1.6)
 	tw.tween_property(self, "position:y", position.y - 0.35, 0.6)
 	await get_tree().create_timer(2.6).timeout
+	if is_inside_tree():
+		visible = false
+		set_process(false)
+
+func _play_sprite_death() -> void:
+	# fall over and fade out, then stop drawing
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(sprite, "rotation:z", 1.35, 0.5)
+	tw.tween_property(sprite, "modulate:a", 0.0, 1.6).set_delay(0.5)
+	tw.tween_property(sprite, "position:y", sprite_h * 0.28, 0.5)
+	await get_tree().create_timer(2.3).timeout
 	if is_inside_tree():
 		visible = false
 		set_process(false)
