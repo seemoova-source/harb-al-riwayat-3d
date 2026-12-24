@@ -61,7 +61,58 @@ func setup(config: Dictionary) -> void:
 				var nm: StandardMaterial3D = sm.duplicate()
 				nm.albedo_color = nm.albedo_color * tint
 				mi.set_surface_override_material(i, nm)
+	if bool(cfg.get("gear", false)):
+		_add_gear()
 	play("Idle")
+
+func _bone_with(part: String) -> String:
+	for i in skel.get_bone_count():
+		var n := skel.get_bone_name(i)
+		if n.to_lower().find(part) >= 0:
+			return n
+	return ""
+
+func _attach_to(bone: String, mesh: Mesh, mat: Material, offset: Vector3) -> void:
+	if bone == "":
+		return
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bone
+	var host := skel.get_parent() as Node3D
+	if host == null:
+		host = skel
+	host.add_child(ba)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = offset
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	ba.add_child(mi)
+
+func _add_gear() -> void:
+	# iron shoulder plates and a cloth kilt so a brute reads as a soldier,
+	# not a bare body
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.24, 0.23, 0.24)
+	iron.metallic = 0.45
+	iron.roughness = 0.55
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.26, 0.11, 0.10)
+	cloth.roughness = 0.9
+	for side in ["upperarm_l", "upperarm_r"]:
+		var plate := SphereMesh.new()
+		plate.radius = 0.155
+		plate.height = 0.24
+		_attach_to(_bone_with(side), plate, iron, Vector3(0, 0.03, 0))
+	var kilt := CylinderMesh.new()
+	kilt.top_radius = 0.20
+	kilt.bottom_radius = 0.32
+	kilt.height = 0.62
+	_attach_to(_bone_with("pelvis"), kilt, cloth, Vector3(0, -0.30, 0))
+	var belt := CylinderMesh.new()
+	belt.top_radius = 0.235
+	belt.bottom_radius = 0.235
+	belt.height = 0.09
+	_attach_to(_bone_with("pelvis"), belt, iron, Vector3(0, -0.02, 0))
 
 func _meshes(n: Node) -> Array:
 	var out: Array = []
