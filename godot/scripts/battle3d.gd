@@ -73,6 +73,8 @@ var look_target := Vector3(0, 1.15, -1.6)
 var flash: ColorRect
 var wide := 0.0
 var closeup := false
+var photo_mode := false
+var photo_t := 0.0
 var book_now := false
 var touch_test := false
 var book_shown := false
@@ -106,6 +108,8 @@ func _ready() -> void:
 			book_now = true
 		elif a == "--touchtest":
 			touch_test = true
+		elif a == "--photo":
+			photo_mode = true
 	_build_world()
 	_big_floor()
 	_build_hero()
@@ -147,13 +151,24 @@ func _build_hero() -> void:
 	src_skel = _find_skel(sn)
 	src_ap = _find_ap(sn)
 
-	var hs: PackedScene = load("res://assets/models/hero_quat.glb")
+	var hs: PackedScene = load("res://assets/models/anime_hero.glb")
 	hero = hs.instantiate()
 	add_child(hero)
-	# the model's own forward is +Z, so it spawns looking at the camera; the
-	# guardian is down -Z, so turn the hero around to face the fight
-	hero.rotation.y = PI
+	# the anime mesh already faces -Z, the same way the guardian stands
+	hero.rotation.y = 0.0
 	hero_skel = _find_skel(hero)
+	# normalise to 1.8 m so it matches the arena and the boss
+	var haabb := AABB()
+	var hfirst := true
+	for m in _meshes(hero):
+		var mm := m as MeshInstance3D
+		if mm.mesh == null:
+			continue
+		var b: AABB = mm.global_transform * mm.mesh.get_aabb()
+		haabb = b if hfirst else haabb.merge(b)
+		hfirst = false
+	if haabb.size.y > 0.01:
+		hero.scale = Vector3.ONE * (1.8 / haabb.size.y)
 	for m in _meshes(hero):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -161,6 +176,10 @@ func _build_hero() -> void:
 	add_child(rt)
 	rt.setup(src_skel, hero_skel)
 	_play("Idle")
+	var look = load("res://scripts/hero_anime.gd").new()
+	add_child(look)
+	look.build(hero, hero_skel)
+	print("ANIME HERO built, height=", haabb.size.y)
 
 func _build_boss() -> void:
 	# the boss runs on its own copy of the animation library so the hero and the
@@ -1223,7 +1242,24 @@ func _boss_down() -> void:
 	if boss_ap:
 		boss_ap.pause()
 
+func _photo(dt: float) -> void:
+	photo_t += dt
+	var hp := hero.position if hero != null else Vector3.ZERO
+	var idx := int(photo_t / 1.4) % 3
+	if idx == 0:
+		cam.position = hp + Vector3(0.0, 1.05, -2.55)
+		cam.look_at(hp + Vector3(0.0, 1.00, 0.0))
+	elif idx == 1:
+		cam.position = hp + Vector3(2.9, 1.05, 0.25)
+		cam.look_at(hp + Vector3(0.0, 1.00, 0.0))
+	else:
+		cam.position = hp + Vector3(0.05, 1.58, -0.86)
+		cam.look_at(hp + Vector3(0.0, 1.54, 0.0))
+
 func _process(dt: float) -> void:
+	if photo_mode:
+		_photo(dt)
+		return
 	for k in cd.keys():
 		cd[k] = maxf(0.0, float(cd[k]) - dt)
 	if boss and boss_hp > 0.0:
