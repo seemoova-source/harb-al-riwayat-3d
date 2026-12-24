@@ -21,7 +21,7 @@ const LINKS := [
 	{"name": "ميديافاير (كل الملفات)", "url": "https://www.mediafire.com/folder/16blvi5iysxqm"},
 ]
 
-const GAME_VERSION := "0.4.0"
+const GAME_VERSION := "0.9.0"
 
 const GOLD := Color("d9b978")
 const CREAM := Color("f4ead6")
