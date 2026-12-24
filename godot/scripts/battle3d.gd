@@ -176,7 +176,9 @@ func _build_hero() -> void:
 	add_child(rt)
 	rt.setup(src_skel, hero_skel)
 	_play("Idle")
-	var look = load("res://scripts/hero_anime.gd").new()
+	for m in _meshes(hero):
+		m.visible = false
+	var look = load("res://scripts/hero_build.gd").new()
 	add_child(look)
 	look.build(hero, hero_skel)
 	print("ANIME HERO built, height=", haabb.size.y)
