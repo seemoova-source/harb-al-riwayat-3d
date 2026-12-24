@@ -96,6 +96,15 @@ func toast(txt: String, secs: float = 1.8) -> void:
 
 
 # ---------------------------------------------------------------- helpers
+func _rule(y: float) -> ColorRect:
+	var line := ColorRect.new()
+	line.color = Color(0.85, 0.72, 0.45, 0.35)
+	line.position = Vector2(240, y)
+	line.size = Vector2(_vw() - 480, 2)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return line
+
+
 func _vw() -> float:
 	var v := get_viewport()
 	return v.get_visible_rect().size.x if v != null else 1280.0
@@ -172,12 +181,6 @@ func _backdrop() -> void:
 	warm.size = Vector2(_vw(), 250)
 	warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screens.add_child(warm)
-	var line := ColorRect.new()
-	line.color = Color(0.85, 0.72, 0.45, 0.35)
-	line.position = Vector2(240, 132)
-	line.size = Vector2(800, 2)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screens.add_child(line)
 
 
 # ---------------------------------------------------------------- shelf
@@ -187,6 +190,7 @@ func show_shelf() -> void:
 	_backdrop()
 	screens.add_child(_label("حرب الروايات", 60, GOLD, Rect2(0, 22, _vw(), 74), HORIZONTAL_ALIGNMENT_CENTER, true))
 	screens.add_child(_label("عالم روايات حمدي خالد — اختر رواية وادخل فصولها", 24, MUTED, Rect2(0, 92, _vw(), 34)))
+	screens.add_child(_rule(132))
 
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(40, 150)
@@ -280,15 +284,15 @@ func show_about() -> void:
 	screen = "about"
 	_clear_screens()
 	_backdrop()
-	screens.add_child(_label("عن اللعبة", 46, GOLD, Rect2(0, 18, _vw(), 58), HORIZONTAL_ALIGNMENT_CENTER, true))
-	screens.add_child(_label("«حرب الروايات» — لعبة من عالم روايات حمدي خالد", 24, CREAM, Rect2(0, 78, _vw(), 32), HORIZONTAL_ALIGNMENT_CENTER))
-	screens.add_child(_label("كل رواية عالم، وكل فصل مرحلة: موجات من أعدائها ثم وحشها. اجمع الذهب، افتح الفصول، وكمّل الحكاية.", 20, MUTED, Rect2(140, 96, 1000, 30), HORIZONTAL_ALIGNMENT_CENTER, false, true))
-	screens.add_child(_label("بقلم حمدي خالد — ومنصاته كلها:", 20, GOLD, Rect2(0, 140, _vw(), 28), HORIZONTAL_ALIGNMENT_CENTER, true))
+	screens.add_child(_label("عن اللعبة", 38, GOLD, Rect2(0, -6, _vw(), 54), HORIZONTAL_ALIGNMENT_CENTER, true))
+	screens.add_child(_label("«حرب الروايات» — لعبة من عالم روايات حمدي خالد", 21, CREAM, Rect2(0, 56, _vw(), 28), HORIZONTAL_ALIGNMENT_CENTER))
+	screens.add_child(_label("كل رواية عالم، وكل فصل مرحلة: موجات من أعدائها ثم وحشها. اجمع الذهب، افتح الفصول، وكمّل الحكاية.", 18, MUTED, Rect2(180, 90, _vw() - 360, 30), HORIZONTAL_ALIGNMENT_CENTER, false, true))
+	screens.add_child(_label("بقلم حمدي خالد — ومنصاته كلها:", 18, GOLD, Rect2(0, 134, _vw(), 26), HORIZONTAL_ALIGNMENT_CENTER, true))
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.position = Vector2(120, 186)
-	grid.size = Vector2(1040, 420)
+	grid.position = Vector2(120, 178)
+	grid.size = Vector2(_vw() - 240, 420)
 	grid.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 14)
@@ -318,22 +322,23 @@ func show_chapters(nid: String) -> void:
 	var total: int = int(nv["count"])
 	var titles: Array = nv.get("chapters", [])
 
-	screens.add_child(_label(nv["title"], 36, GOLD, Rect2(0, -6, _vw(), 56), HORIZONTAL_ALIGNMENT_CENTER, true))
-	screens.add_child(_label("%s · %d فصل" % [nv["sub"], total], 21, MUTED, Rect2(0, 62, _vw(), 24)))
+	screens.add_child(_label(nv["title"], 34, GOLD, Rect2(0, -4, _vw(), 54), HORIZONTAL_ALIGNMENT_CENTER, true))
+	screens.add_child(_label("%s · %d فصل" % [nv["sub"], total], 19, MUTED, Rect2(0, 58, _vw(), 26)))
 	if nv["cast"].size() > 0:
-		screens.add_child(_label("شخصيات الرواية: " + " · ".join(nv["cast"]), 18, Color(0.68, 0.62, 0.72), Rect2(0, 88, _vw(), 20)))
+		screens.add_child(_label("شخصيات الرواية: " + " · ".join(nv["cast"]), 16, Color(0.68, 0.62, 0.72), Rect2(0, 90, _vw(), 24)))
 	var nlvl := int(levels.get(nid, 1))
 	var nxp := int(xps.get(nid, 0))
 	var need := 40 + (nlvl - 1) * 40
-	screens.add_child(_label("مستوى البطل %d  ·  خبرة %d/%d" % [nlvl, nxp, need], 17, Color("e8c98a"), Rect2(0, 108, _vw(), 20)))
+	screens.add_child(_label("مستوى البطل %d  ·  خبرة %d/%d" % [nlvl, nxp, need], 16, Color("e8c98a"), Rect2(0, 118, _vw(), 24)))
 
+	screens.add_child(_rule(150))
 	var back := _button("رجوع", Rect2(30, 30, 130, 52), 22)
 	back.pressed.connect(show_shelf)
 	screens.add_child(back)
 
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(40, 146)
-	scroll.size = Vector2(_vw() - 80, 494)
+	scroll.position = Vector2(40, 162)
+	scroll.size = Vector2(_vw() - 80, 478)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	screens.add_child(scroll)
