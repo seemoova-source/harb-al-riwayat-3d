@@ -1564,12 +1564,11 @@ func _award_victory() -> void:
 			break
 	d["v"] = 2
 	d["gold"] = int(d.get("gold", 0)) + gold
+	# the save keys are per novel ("wadi" is this valley); cleared chapters stay
+	# untouched because a battle is not a chapter
 	var xps: Dictionary = d.get("xps", {})
-	xps["wadi3d"] = int(xps.get("wadi3d", 0)) + xp
+	xps["wadi"] = int(xps.get("wadi", 0)) + xp
 	d["xps"] = xps
-	var cleared: Dictionary = d.get("cleared", {})
-	cleared["wadi3d"] = true
-	d["cleared"] = cleared
 	var tmp := "user://save.json.tmp"
 	var w := FileAccess.open(tmp, FileAccess.WRITE)
 	if w == null:
@@ -1603,7 +1602,7 @@ func _award_victory() -> void:
 	sting.volume_db = -5.0
 	add_child(sting)
 	sting.play()
-	print("VICTORY gold+=", gold, " xp+=", xp, " total_gold=", int(d["gold"]), " wadi3d_xp=", int(xps["wadi3d"]))
+	print("VICTORY gold+=", gold, " xp+=", xp, " total_gold=", int(d["gold"]), " wadi_xp=", int(xps["wadi"]))
 	_show_victory(gold, xp)
 
 func _show_victory(gold: int, xp: int) -> void:
