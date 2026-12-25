@@ -36,6 +36,8 @@ const ENEMY_TYPES := [
 	 "scale": 0.98, "tint": Color(0.72, 0.78, 0.95), "hp": 60.0, "speed": 1.55, "reach": 2.3, "dmg": 8.0},
 ]
 
+const WALK_SPEED := 1.8  # metres per second, the same on keys and on touch
+
 const ENEMY_SPRITES := {
 	"crawler": {"sprite_dir": "res://assets/sprites/enemies/crawler/", "sprite_prefix": "cr",
 		"sprite_h": 1.05, "sprite_px": 256.0},
@@ -109,6 +111,7 @@ var closecam := false
 var sprite_hero := true  # the anime sprite hero is the real hero now
 var perf_mode := false
 var win_test := false
+var lose_test := false
 var dmg_labels: Array = []
 var battle_over := false
 var last_hero_pos := Vector3.ZERO
@@ -158,6 +161,8 @@ func _ready() -> void:
 			perf_mode = true
 		elif a == "--win":
 			win_test = true
+		elif a == "--lose":
+			lose_test = true
 		elif a == "--closeup":
 			closeup = true
 		elif a.begins_with("--len="):
@@ -317,9 +322,9 @@ func _build_boss_sprite() -> void:
 	# 2D anime boss standing in the 3D arena, same pipeline as the hero and enemies
 	boss = Node3D.new()
 	add_child(boss)
-	boss.position = Vector3(1.5, 0, -9.0)
+	boss.position = Vector3(1.5, 0, -7.2)
 	boss_base_y = boss.position.y
-	var h := 2.9
+	var h := 3.1
 	boss_sprite = AnimatedSprite3D.new()
 	boss_sprite.sprite_frames = SpriteFrames.new()
 	boss_sprite.sprite_frames.remove_animation("default")
@@ -439,6 +444,9 @@ func _build_minions() -> void:
 		e.setup(cfg)
 		minions.append(e)
 	print("MINIONS ready n=", minions.size())
+	if lose_test:
+		await get_tree().create_timer(1.0).timeout
+		_hero_down()
 	if win_test:
 		await get_tree().create_timer(1.0).timeout
 		_award_victory()
@@ -1514,10 +1522,8 @@ func _hurt_hero(amount: float) -> void:
 		flash.color = Color(0.7, 0.0, 0.0, 0.30)
 		var tw := create_tween()
 		tw.tween_property(flash, "color", Color(0.7, 0.0, 0.0, 0.0), 0.4)
-	if hero_hp <= 0.0:
-		hero_hp = hero_hp_max
-		if hero_hp_bar != null:
-			hero_hp_bar.value = hero_hp
+	if hero_hp <= 0.0 and not battle_over:
+		_hero_down()
 
 func _damage_boss(amount: float, col: Color) -> void:
 	boss_hp = maxf(0.0, boss_hp - amount)
@@ -1545,6 +1551,41 @@ func _boss_down() -> void:
 		# sprite boss has no AnimationPlayer; give the fall-and-fade time to play
 		await get_tree().create_timer(1.5).timeout
 	_award_victory()
+
+func _hero_down() -> void:
+	battle_over = true
+	_clear_dmg_numbers()
+	if mus != null:
+		var fade := create_tween()
+		fade.tween_property(mus, "volume_db", -34.0, 1.2)
+	_show_end_banner("هزيمة", Color(1.0, 0.42, 0.36), "حاول تاني")
+
+func _show_end_banner(title: String, col: Color, action: String) -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var l := Label.new()
+	l.text = title
+	l.add_theme_font_size_override("font_size", 92)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", 22)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	l.offset_top = 150.0
+	l.offset_bottom = 290.0
+	l.text_direction = Control.TEXT_DIRECTION_RTL
+	layer.add_child(l)
+	var b := Button.new()
+	b.text = action
+	b.add_theme_font_size_override("font_size", 26)
+	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	b.offset_left = -110.0
+	b.offset_right = 110.0
+	b.offset_top = 40.0
+	b.offset_bottom = 110.0
+	b.pressed.connect(func(): get_tree().reload_current_scene())
+	layer.add_child(b)
 
 func _award_victory() -> void:
 	battle_over = true
@@ -1716,7 +1757,7 @@ func _process(dt: float) -> void:
 	if not demo and hero and state == "idle":
 		if pad_vec.length() > 0.2:
 			var dir := Vector3(pad_vec.x, 0.0, pad_vec.y).normalized()
-			hero.position += dir * 3.0 * dt
+			hero.position += dir * WALK_SPEED * dt
 			hero.position.x = clampf(hero.position.x, -19.0, 19.0)
 			hero.position.z = clampf(hero.position.z, -16.0, 17.0)
 			hero.rotation.y = atan2(dir.x, dir.z)
@@ -1837,7 +1878,7 @@ func _play_walk(dir: float) -> void:
 		if state == "idle":
 			_play("Idle")
 	if walking and hero and hero.position.z > -2.3:
-		hero.position += Vector3(0, 0, -1.15) * get_process_delta_time()
+		hero.position += Vector3(0, 0, -WALK_SPEED) * get_process_delta_time()
 		step_t -= get_process_delta_time()
 		if step_t <= 0.0:
 			step_t = 0.61
