@@ -12,7 +12,6 @@ var bar_fill: ColorRect
 var bar_w := 560.0
 var paths := [
 	"res://Battle3D.tscn",
-	"res://assets/models/hero_quat.glb",
 	"res://assets/models/Orc_Male.glb",
 	"res://assets/models/boss_guardian.glb",
 	"res://assets/audio/intro_door.wav",

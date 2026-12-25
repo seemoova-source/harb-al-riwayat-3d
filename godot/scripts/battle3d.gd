@@ -106,7 +106,7 @@ var closeup := false
 var photo_mode := false
 var showcase := false
 var closecam := false
-var sprite_hero := false
+var sprite_hero := true  # the anime sprite hero is the real hero now
 var perf_mode := false
 var win_test := false
 var dmg_labels: Array = []
@@ -151,6 +151,8 @@ func _ready() -> void:
 			closecam = true
 		elif a == "--spritehero":
 			sprite_hero = true
+		elif a == "--meshhero":
+			sprite_hero = false
 		elif a == "--perf":
 			perf_mode = true
 		elif a == "--win":
