@@ -12,12 +12,15 @@ extends Node3D
 
 const DIR := "res://assets/sprites/hero/"
 const DIR_WALK := "res://assets/sprites/hero_walk8/"
+const DIR_BACK := "res://assets/sprites/hero_back/"
 const FRAME_HEIGHT_PX := 620.0
 
 var sprite: AnimatedSprite3D
 var shadow: MeshInstance3D
 var height_m := 1.80
 var state := "idle"
+var view := "front"   # "front" = facing the camera, "back" = facing the enemies
+var _frames := {}
 
 func _soft_shadow_texture() -> ImageTexture:
 	var s := 128
@@ -32,22 +35,42 @@ func _soft_shadow_texture() -> ImageTexture:
 			img.set_pixel(x, y, Color(0, 0, 0, a))
 	return ImageTexture.create_from_image(img)
 
-func _add_anim(anim: String, names: Array, fps: float, loop: bool, dir := DIR) -> void:
-	var frames: SpriteFrames = sprite.sprite_frames
+func _add_anim(frames: SpriteFrames, anim: String, names: Array, fps: float, loop: bool, dir := DIR) -> void:
 	frames.add_animation(anim)
 	frames.set_animation_speed(anim, fps)
 	frames.set_animation_loop(anim, loop)
 	for n in names:
 		frames.add_frame(anim, load(dir + String(n)))
 
+func _make_frames(back: bool) -> SpriteFrames:
+	var f := SpriteFrames.new()
+	f.remove_animation("default")
+	var idle_dir := DIR_BACK if back else DIR
+	var walk_dir := DIR_BACK if back else DIR_WALK
+	_add_anim(f, "idle", ["f00.png", "f01.png"], 3.0, true, idle_dir)
+	_add_anim(f, "walk", ["w00.png", "w01.png", "w02.png", "w03.png", "w04.png", "w05.png", "w06.png", "w07.png"], 6.5, true, walk_dir)
+	_add_anim(f, "attack", ["atk0.png", "atk1.png", "atk2.png", "atk3.png"], 9.0, false, DIR_BACK if back else DIR)
+	return f
+
+func set_view(v: String) -> void:
+	# swap between the camera-facing sheet and the back-view sheet, keeping
+	# the current animation and its frame so the turn does not stutter
+	if sprite == null or v == view or not _frames.has(v):
+		return
+	view = v
+	var prev_state := state
+	var prev_frame := sprite.frame
+	sprite.sprite_frames = _frames[v]
+	state = ""
+	play_state(prev_state)
+	sprite.frame = mini(prev_frame, sprite.sprite_frames.get_frame_count(prev_state) - 1)
+
 func setup(h_m: float = 1.80) -> void:
 	height_m = h_m
 	sprite = AnimatedSprite3D.new()
-	sprite.sprite_frames = SpriteFrames.new()
-	sprite.sprite_frames.remove_animation("default")
-	_add_anim("idle", ["f00.png", "f01.png"], 3.0, true)
-	_add_anim("walk", ["w00.png", "w01.png", "w02.png", "w03.png", "w04.png", "w05.png", "w06.png", "w07.png"], 6.5, true, DIR_WALK)
-	_add_anim("attack", ["atk0.png", "atk1.png", "atk2.png", "atk3.png"], 9.0, false)
+	_frames["front"] = _make_frames(false)
+	_frames["back"] = _make_frames(true)
+	sprite.sprite_frames = _frames["front"]
 	sprite.pixel_size = height_m / FRAME_HEIGHT_PX
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.shaded = false

@@ -86,6 +86,7 @@ var boss_slow := 0.0
 var boss_burn := 0.0
 var spellbook_open := false
 var book_panel: Control
+var book_btn: Button
 var cd := {}
 var demo := false
 var demo_t := 0.0
@@ -114,10 +115,12 @@ var win_test := false
 var lose_test := false
 var dmg_labels: Array = []
 var battle_over := false
+var wheel: Control
 var last_hero_pos := Vector3.ZERO
 var amb: AudioStreamPlayer
 var mus: AudioStreamPlayer
 var hero_sprite: Node
+var hero_view := "front"
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
 const SHOWCASE_COUNT := 4
@@ -313,6 +316,7 @@ func _build_hero_sprite() -> void:
 	hero = Node3D.new()
 	add_child(hero)
 	hero.position = Vector3(0, 0, 0)
+	hero.rotation.y = PI   # start with his back to the camera, facing the enemies
 	hero_sprite = load("res://scripts/hero_sprite.gd").new()
 	hero.add_child(hero_sprite)
 	hero_sprite.call("setup", 1.80)
@@ -449,7 +453,10 @@ func _build_minions() -> void:
 		_hero_down()
 	if win_test:
 		await get_tree().create_timer(1.0).timeout
-		_award_victory()
+		boss_hp = 0.0
+		if boss_hp_bar != null:
+			boss_hp_bar.value = 0.0
+		_boss_down()
 	if perf_mode:
 		var t := Timer.new()
 		t.wait_time = 2.0
@@ -487,6 +494,11 @@ func _build_camera() -> void:
 	add_child(cam)
 	cam.position = Vector3(0, 1.50, 2.30)
 	cam.look_at(Vector3(0, 1.05, -1.6))
+
+func _wheel_center(vs: Vector2) -> Vector2:
+	# keep the whole wheel on screen with a thumb's margin
+	var r := 168.0 + 100.0 * 0.5 + 22.0
+	return Vector2(vs.x - r, vs.y - r)
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -556,41 +568,20 @@ func _build_hud() -> void:
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(l2)
 
-	# spell buttons: two columns of four on the right, so all eight fit
-	var bi := 0
-	for s in SPELLS:
-		var b := Button.new()
-		b.text = str(s["name"])
-		b.anchor_left = 1.0
-		b.anchor_right = 1.0
-		b.anchor_top = 1.0
-		b.anchor_bottom = 1.0
-		b.offset_left = -392.0 + float(bi / 4) * 196.0
-		b.offset_top = -352.0 + float(bi % 4) * 66.0
-		b.offset_right = b.offset_left + 184.0
-		b.offset_bottom = b.offset_top + 58.0
-		b.add_theme_font_size_override("font_size", 19)
-		b.modulate = s["color"]
-		var sid := str(s["id"])
-		b.pressed.connect(func(): cast_spell(sid))
-		hud.add_child(b)
-		bi += 1
+	# radial spell wheel: attack in the middle, spells orbiting on the right
+	wheel = load("res://scripts/spell_wheel.gd").new()
+	hud.add_child(wheel)
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	wheel.build(SPELLS, _wheel_center(vs))
+	wheel.spell_chosen.connect(func(id: String): cast_spell(id))
+	wheel.attack_pressed.connect(func(): _attack())
+	get_viewport().size_changed.connect(func():
+		if wheel != null:
+			wheel.set_center(_wheel_center(get_viewport().get_visible_rect().size))
+	)
 
-	var atk := Button.new()
-	atk.text = "اضرب"
-	atk.anchor_left = 1.0
-	atk.anchor_right = 1.0
-	atk.anchor_top = 1.0
-	atk.anchor_bottom = 1.0
-	atk.offset_left = -232.0
-	atk.offset_top = -128.0
-	atk.offset_right = -32.0
-	atk.offset_bottom = -24.0
-	atk.add_theme_font_size_override("font_size", 28)
-	atk.pressed.connect(func(): _attack())
-	hud.add_child(atk)
-
-	var book := Button.new()
+	book_btn = Button.new()
+	var book := book_btn
 	book.text = "كتاب التعاويذ"
 	book.anchor_top = 1.0
 	book.anchor_bottom = 1.0
@@ -1556,43 +1547,104 @@ func _boss_down() -> void:
 		await get_tree().create_timer(1.5).timeout
 	_award_victory()
 
+func _hide_play_ui() -> void:
+	if wheel != null:
+		wheel.visible = false
+	if book_btn != null:
+		book_btn.visible = false
+
 func _hero_down() -> void:
 	battle_over = true
+	_hide_play_ui()
 	_clear_dmg_numbers()
 	if mus != null:
 		var fade := create_tween()
 		fade.tween_property(mus, "volume_db", -34.0, 1.2)
-	_show_end_banner("هزيمة", Color(1.0, 0.42, 0.36), "حاول تاني")
+	_show_end_banner("هزيمة", "", Color(1.0, 0.42, 0.36), "حاول تاني")
 
-func _show_end_banner(title: String, col: Color, action: String) -> void:
+func _show_end_banner(title: String, sub: String, col: Color, action: String) -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 20
 	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	# dark plate under the words: gold on sand is unreadable otherwise.
+	# The row spans the width so the plate is centred on its own content
+	# instead of growing off the right edge.
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	row.offset_top = 78.0
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(row)
+	var plate := PanelContainer.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.05, 0.07, 0.86)
+	sb.border_color = Color(0.85, 0.70, 0.34, 0.95)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(18)
+	sb.content_margin_left = 46.0
+	sb.content_margin_right = 46.0
+	sb.content_margin_top = 16.0
+	sb.content_margin_bottom = 16.0
+	plate.add_theme_stylebox_override("panel", sb)
+	row.add_child(plate)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 4)
+	plate.add_child(stack)
 	var l := Label.new()
 	l.text = title
-	l.add_theme_font_size_override("font_size", 92)
+	l.add_theme_font_size_override("font_size", 60)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	l.add_theme_constant_override("outline_size", 22)
+	l.add_theme_constant_override("outline_size", 18)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	l.offset_top = 150.0
-	l.offset_bottom = 290.0
 	l.text_direction = Control.TEXT_DIRECTION_RTL
-	layer.add_child(l)
+	stack.add_child(l)
+	if sub != "":
+		var l2 := Label.new()
+		l2.text = sub
+		l2.add_theme_font_size_override("font_size", 30)
+		l2.add_theme_color_override("font_color", Color(0.95, 0.90, 0.76))
+		l2.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		l2.add_theme_constant_override("outline_size", 10)
+		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l2.text_direction = Control.TEXT_DIRECTION_RTL
+		stack.add_child(l2)
+	if action == "":
+		return
+	# the action sits inside the plate, under the words, so it can never end up
+	# on top of the hero
 	var b := Button.new()
 	b.text = action
-	b.add_theme_font_size_override("font_size", 26)
-	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	b.offset_left = -120.0
-	b.offset_right = 120.0
-	b.offset_top = 150.0
-	b.offset_bottom = 222.0
+	b.add_theme_font_size_override("font_size", 30)
+	b.custom_minimum_size = Vector2(260.0, 58.0)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.16, 0.12, 0.09, 0.95)
+	bsb.border_color = Color(0.85, 0.70, 0.34, 1.0)
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(12)
+	bsb.content_margin_top = 8.0
+	bsb.content_margin_bottom = 8.0
+	b.add_theme_stylebox_override("normal", bsb)
+	var bsb2 := bsb.duplicate()
+	bsb2.bg_color = Color(0.30, 0.22, 0.12, 0.98)
+	b.add_theme_stylebox_override("hover", bsb2)
+	b.add_theme_stylebox_override("pressed", bsb2)
+	b.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
 	b.pressed.connect(func(): get_tree().reload_current_scene())
-	layer.add_child(b)
+	stack.add_child(b)
 
 func _award_victory() -> void:
 	battle_over = true
+	_hide_play_ui()
 	# battle win pays into the same save the rest of the game uses
 	var gold := 120
 	var xp := 260
@@ -1651,24 +1703,7 @@ func _award_victory() -> void:
 	_show_victory(gold, xp)
 
 func _show_victory(gold: int, xp: int) -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var l := Label.new()
-	l.text = "انتصار!  +%d ذهب   +%d خبرة" % [gold, xp]
-	l.add_theme_font_size_override("font_size", 64)
-	l.add_theme_color_override("font_color", Color(1.0, 0.86, 0.45))
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	l.add_theme_constant_override("outline_size", 18)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	l.offset_top = 96.0
-	l.offset_bottom = 216.0
-	l.text_direction = Control.TEXT_DIRECTION_RTL
-	layer.add_child(l)
-	var tw := create_tween()
-	tw.tween_interval(4.0)
-	tw.tween_property(l, "modulate:a", 0.0, 1.0)
+	_show_end_banner("انتصار!", "+%d ذهب     +%d خبرة" % [gold, xp], Color(1.0, 0.86, 0.45), "")
 
 func _photo(dt: float) -> void:
 	photo_t += dt
@@ -1752,6 +1787,15 @@ func _process(dt: float) -> void:
 		else:
 			hero_sprite.call("play_state", "idle")
 		hero_sprite.call("face", Vector3.ZERO)
+		# the camera looks along -z, so a hero facing the enemies has his back
+		# to the camera: show the back-view sheet, with a little hysteresis so
+		# the sheet does not flicker while he strafes
+		var away := -cos(hero.rotation.y)
+		if away > 0.25:
+			hero_view = "back"
+		elif away < -0.25:
+			hero_view = "front"
+		hero_sprite.call("set_view", hero_view)
 	if not showcase and not battle_over:
 		for m in minions:
 			if m != null:
@@ -1771,6 +1815,14 @@ func _process(dt: float) -> void:
 		elif walking:
 			walking = false
 			_play("Idle")
+	if not demo and hero and state == "idle" and not walking:
+		# standing still, keep him squared up to the nearest enemy
+		var t := _target()
+		if t != null:
+			var td := t.position - hero.position
+			td.y = 0.0
+			if td.length() > 0.01:
+				hero.rotation.y = lerp_angle(hero.rotation.y, atan2(td.x, td.z), 1.0 - pow(0.05, dt))
 	if demo:
 		_demo_step(dt)
 
