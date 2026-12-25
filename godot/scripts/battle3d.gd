@@ -738,6 +738,8 @@ func _face_boss() -> void:
 	hero.rotation.y = atan2(d.x, d.z)
 
 func _attack() -> void:
+	if battle_over:
+		return
 	if state != "idle":
 		return
 	_face_boss()
@@ -752,6 +754,8 @@ func _attack() -> void:
 		_play("Idle")
 
 func cast_spell(id: String) -> void:
+	if battle_over:
+		return
 	if state != "idle" or cd.get(id, 0.0) > 0.0:
 		return
 	_face_boss()
@@ -1580,10 +1584,10 @@ func _show_end_banner(title: String, col: Color, action: String) -> void:
 	b.text = action
 	b.add_theme_font_size_override("font_size", 26)
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	b.offset_left = -110.0
-	b.offset_right = 110.0
-	b.offset_top = 40.0
-	b.offset_bottom = 110.0
+	b.offset_left = -120.0
+	b.offset_right = 120.0
+	b.offset_top = 150.0
+	b.offset_bottom = 222.0
 	b.pressed.connect(func(): get_tree().reload_current_scene())
 	layer.add_child(b)
 
@@ -1748,7 +1752,7 @@ func _process(dt: float) -> void:
 		else:
 			hero_sprite.call("play_state", "idle")
 		hero_sprite.call("face", Vector3.ZERO)
-	if not showcase:
+	if not showcase and not battle_over:
 		for m in minions:
 			if m != null:
 				m.step_ai(dt, hero)
@@ -1837,7 +1841,7 @@ func _boss_clip(kind: String) -> String:
 	return "Idle"
 
 func _boss_ai(dt: float) -> void:
-	if boss == null or hero == null or boss_hp <= 0.0 or boss_busy:
+	if boss == null or hero == null or boss_hp <= 0.0 or boss_busy or battle_over:
 		return
 	boss_cd = maxf(0.0, boss_cd - dt)
 	var to := hero.position - boss.position
