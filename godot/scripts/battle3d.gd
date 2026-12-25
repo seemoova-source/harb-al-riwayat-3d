@@ -113,7 +113,10 @@ var sprite_hero := true  # the anime sprite hero is the real hero now
 var perf_mode := false
 var win_test := false
 var lose_test := false
-var dmg_labels: Array = []
+var dmg_labels: Array = []      # {l, at, t} screen-space damage numbers
+var dmg_layer: CanvasLayer
+const DMG_LIFE := 0.95
+const DMG_RISE := 0.6
 var battle_over := false
 var wheel: Control
 var last_hero_pos := Vector3.ZERO
@@ -1479,29 +1482,64 @@ func _sfx(path: String, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> voi
 	pl.finished.connect(pl.queue_free)
 	print("SFX ", path)
 
+func _ensure_dmg_layer() -> void:
+	if dmg_layer != null:
+		return
+	dmg_layer = CanvasLayer.new()
+	dmg_layer.layer = 15
+	add_child(dmg_layer)
+
 func _dmg_number(amount: float, at: Vector3, col: Color) -> void:
+	# Screen-space, not a Label3D: a 3D label floats past the top edge and gets
+	# cut in half. Here the number is projected from its world anchor and
+	# clamped inside the viewport, so it can never be clipped.
 	if battle_over:
 		return
-	var l := Label3D.new()
+	_ensure_dmg_layer()
+	var l := Label.new()
 	l.text = "-%d" % int(round(amount))
-	l.font_size = 88
-	l.outline_size = 26
-	l.modulate = col
-	l.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.position = at
-	add_child(l)
-	dmg_labels.append(l)
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(l, "position", at + Vector3(0.0, 1.25, 0.0), 0.9)
-	tw.tween_property(l, "modulate", Color(col.r, col.g, col.b, 0.0), 0.9)
-	tw.chain().tween_callback(l.queue_free)
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.02, 0.95))
+	l.add_theme_constant_override("outline_size", 10)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size = Vector2(220, 62)
+	l.pivot_offset = l.size * 0.5
+	dmg_layer.add_child(l)
+	dmg_labels.append({"l": l, "at": at, "t": 0.0})
+
+func _update_dmg(dt: float) -> void:
+	if dmg_labels.is_empty():
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var keep: Array = []
+	for it in dmg_labels:
+		var l: Label = it["l"]
+		if not is_instance_valid(l):
+			continue
+		it["t"] = float(it["t"]) + dt
+		var t: float = it["t"]
+		if t >= DMG_LIFE:
+			l.queue_free()
+			continue
+		var world: Vector3 = it["at"] + Vector3(0.0, DMG_RISE * t, 0.0)
+		var p: Vector2 = cam.unproject_position(world)
+		var half := l.size * 0.5
+		var margin := 4.0
+		p.x = clampf(p.x, half.x + margin, maxf(half.x + margin, vs.x - half.x - margin))
+		p.y = clampf(p.y, half.y + margin, maxf(half.y + margin, vs.y - half.y - margin))
+		l.position = p - half
+		var fade := clampf((t - 0.5) / (DMG_LIFE - 0.5), 0.0, 1.0)
+		l.modulate = Color(1.0, 1.0, 1.0, 1.0 - fade)
+		keep.append(it)
+	dmg_labels = keep
 
 func _clear_dmg_numbers() -> void:
 	# the victory banner must read clean: drop any damage numbers still on screen
-	for l in dmg_labels:
+	for it in dmg_labels:
+		var l = it["l"]
 		if is_instance_valid(l):
 			l.queue_free()
 	dmg_labels.clear()
@@ -1512,7 +1550,7 @@ func _hurt_hero(amount: float) -> void:
 		hero_hp_bar.value = hero_hp
 	shake = 0.3
 	_sfx("res://assets/audio/hurt.wav", hero.position + Vector3(0, 1.2, 0))
-	_dmg_number(amount, hero.position + Vector3(0.0, 2.05, 0.0), Color(1.0, 0.35, 0.28))
+	_dmg_number(amount, hero.position + Vector3(0.0, 1.62, 0.0), Color(1.0, 0.42, 0.34))
 	if flash != null:
 		flash.color = Color(0.7, 0.0, 0.0, 0.30)
 		var tw := create_tween()
@@ -1642,9 +1680,26 @@ func _show_end_banner(title: String, sub: String, col: Color, action: String) ->
 	b.pressed.connect(func(): get_tree().reload_current_scene())
 	stack.add_child(b)
 
+func _fell_minions() -> void:
+	# the fight is over: whoever is still standing falls where they are
+	var k := 0
+	for m in minions:
+		if m == null or not m.alive():
+			continue
+		k += 1
+		var mm: Node = m
+		var wait := 0.12 * float(k)
+		if wait <= 0.01:
+			mm.die()
+		else:
+			get_tree().create_timer(wait).timeout.connect(func():
+				if is_instance_valid(mm) and mm.alive():
+					mm.die())
+
 func _award_victory() -> void:
 	battle_over = true
 	_hide_play_ui()
+	_fell_minions()
 	# battle win pays into the same save the rest of the game uses
 	var gold := 120
 	var xp := 260
@@ -1720,6 +1775,7 @@ func _photo(dt: float) -> void:
 		cam.look_at(hp + Vector3(0.0, 1.54, 0.0))
 
 func _process(dt: float) -> void:
+	_update_dmg(dt)
 	if perf:
 		perf_t += dt
 		perf_frames += 1
