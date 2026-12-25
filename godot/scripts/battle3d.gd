@@ -40,11 +40,11 @@ const WALK_SPEED := 1.8  # metres per second, the same on keys and on touch
 
 const ENEMY_SPRITES := {
 	"crawler": {"sprite_dir": "res://assets/sprites/enemies/crawler/", "sprite_prefix": "cr",
-		"sprite_h": 1.05, "sprite_px": 256.0},
+		"sprite_h": 1.05, "sprite_px": 256.0, "sprite_stride": 1.5},
 	"ogre": {"sprite_dir": "res://assets/sprites/enemies/ogre/", "sprite_prefix": "og",
-		"sprite_h": 2.35, "sprite_px": 320.0},
+		"sprite_h": 2.35, "sprite_px": 320.0, "sprite_stride": 2.2},
 	"guard": {"sprite_dir": "res://assets/sprites/enemies/guard/", "sprite_prefix": "gd",
-		"sprite_h": 2.05, "sprite_px": 320.0},
+		"sprite_h": 2.05, "sprite_px": 320.0, "sprite_stride": 1.9},
 }
 
 const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4)]

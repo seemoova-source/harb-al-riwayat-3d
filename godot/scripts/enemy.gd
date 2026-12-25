@@ -91,11 +91,12 @@ func _setup_sprite() -> void:
 	var counts: Dictionary = cfg.get("sprite_counts", {"idle": 2, "walk": 4, "attack": 6})
 	var fps: Dictionary = cfg.get("sprite_fps", {"idle": 3.0, "walk": 8.0, "attack": 12.0})
 	# keep the walk cycle in step with how fast the enemy actually moves so the
-	# feet do not slide: frames per cycle x stride length = metres per cycle
-	var stride := float(cfg.get("sprite_stride", 0.9))
-	var walk_fps: float = clampf(speed / maxf(stride, 0.1), 3.0, 16.0)
-	if fps.has("walk"):
-		fps["walk"] = walk_fps
+	# feet do not slide: one cycle must cover speed * (frames / fps) metres, so
+	# fps = frames * speed / stride_per_cycle
+	var stride := float(cfg.get("sprite_stride", 1.8))
+	var walk_frames := float(int(counts.get("walk", 4)))
+	var walk_fps: float = clampf(walk_frames * speed / maxf(stride, 0.2), 3.0, 18.0)
+	fps["walk"] = walk_fps
 	sprite = AnimatedSprite3D.new()
 	sprite.sprite_frames = SpriteFrames.new()
 	sprite.sprite_frames.remove_animation("default")
