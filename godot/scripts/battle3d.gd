@@ -111,6 +111,7 @@ var perf_mode := false
 var win_test := false
 var dmg_labels: Array = []
 var battle_over := false
+var last_hero_pos := Vector3.ZERO
 var amb: AudioStreamPlayer
 var mus: AudioStreamPlayer
 var hero_sprite: Node
@@ -685,6 +686,7 @@ func _run_touch_test() -> void:
 	u.position = Vector2(300, 422)
 	u.pressed = false
 	Input.parse_input_event(u)
+	await get_tree().create_timer(0.6).timeout
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -1695,6 +1697,10 @@ func _process(dt: float) -> void:
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
 	if hero_sprite != null:
+		var moved := (hero.position - last_hero_pos).length()
+		var mps := moved / maxf(get_process_delta_time(), 0.001)
+		last_hero_pos = hero.position
+		hero_sprite.call("set_walk_speed", mps)
 		if state == "attack" or state == "cast":
 			hero_sprite.call("play_state", "attack")
 		elif walking:

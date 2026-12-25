@@ -70,6 +70,16 @@ func setup(h_m: float = 1.80) -> void:
 	add_child(shadow)
 	play_state("idle")
 
+const WALK_CYCLE_METRES := 1.4  # ground distance one full 8-frame cycle covers
+
+func set_walk_speed(mps: float) -> void:
+	# match the cycle to how fast the character actually moves, so the feet
+	# plant on the ground instead of sliding
+	if sprite == null:
+		return
+	var fps := clampf(8.0 * mps / WALK_CYCLE_METRES, 3.0, 20.0)
+	sprite.sprite_frames.set_animation_speed("walk", fps)
+
 func play_state(name: String) -> void:
 	if sprite == null:
 		return
