@@ -111,6 +111,8 @@ var perf_mode := false
 var win_test := false
 var dmg_labels: Array = []
 var battle_over := false
+var amb: AudioStreamPlayer
+var mus: AudioStreamPlayer
 var hero_sprite: Node
 var showcase_from := 0
 const SHOWCASE_STEP := 1.7
@@ -166,6 +168,7 @@ func _ready() -> void:
 		elif a == "--perf":
 			perf = true
 	_build_world()
+	_start_beds()
 	_big_floor()
 	if sprite_hero:
 		_build_hero_sprite()
@@ -215,6 +218,27 @@ func _big_floor() -> void:
 	g.material_override = gm
 	g.position = Vector3(0, -0.08, 0)
 	add_child(g)
+
+func _start_beds() -> void:
+	# looping wind ambience under a low battle drum bed; both are synthesised
+	# in the repo (build3d/make_music.py) so nothing here is a paid asset
+	amb = _loop_player("res://assets/audio/amb_wind_loop.wav", -19.0)
+	mus = _loop_player("res://assets/audio/battle_music_loop.wav", -13.0)
+	print("BEDS amb=", amb.playing, " music=", mus.playing)
+
+func _loop_player(path: String, db: float) -> AudioStreamPlayer:
+	var st: AudioStream = load(path)
+	if st is AudioStreamWAV:
+		var w := st as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = int(w.get_length() * w.mix_rate)
+	var pl := AudioStreamPlayer.new()
+	pl.stream = st
+	pl.volume_db = db
+	add_child(pl)
+	pl.play()
+	return pl
 
 func _build_world() -> void:
 	WadiBuild.build(self)
@@ -492,6 +516,25 @@ func _build_hud() -> void:
 	flash.anchor_bottom = 1.0
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(flash)
+	# top-left controls: back to the menu and a sound toggle, both thumb-sized
+	var back := Button.new()
+	back.text = "رجوع"
+	back.position = Vector2(24, 58)
+	back.size = Vector2(104, 52)
+	back.add_theme_font_size_override("font_size", 20)
+	back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
+	hud.add_child(back)
+	var snd := Button.new()
+	snd.text = "الصوت"
+	snd.position = Vector2(136, 58)
+	snd.size = Vector2(104, 52)
+	snd.add_theme_font_size_override("font_size", 20)
+	snd.pressed.connect(func():
+		var bus := AudioServer.get_bus_index("Master")
+		AudioServer.set_bus_mute(bus, not AudioServer.is_bus_mute(bus))
+		snd.text = "صامت" if AudioServer.is_bus_mute(bus) else "الصوت"
+	)
+	hud.add_child(snd)
 	var l2 := Label.new()
 	l2.text = "حارس وادي السراج"
 	l2.anchor_left = 1.0
@@ -1545,6 +1588,17 @@ func _award_victory() -> void:
 			dir.rename("save.json", "save.json.bak")
 		dir.rename("save.json.tmp", "save.json")
 	_clear_dmg_numbers()
+	if mus != null:
+		var fade := create_tween()
+		fade.tween_property(mus, "volume_db", -34.0, 1.6)
+	if amb != null:
+		var fade2 := create_tween()
+		fade2.tween_property(amb, "volume_db", -26.0, 1.6)
+	var sting := AudioStreamPlayer.new()
+	sting.stream = load("res://assets/audio/victory_sting.wav")
+	sting.volume_db = -5.0
+	add_child(sting)
+	sting.play()
 	print("VICTORY gold+=", gold, " xp+=", xp, " total_gold=", int(d["gold"]), " wadi3d_xp=", int(xps["wadi3d"]))
 	_show_victory(gold, xp)
 
