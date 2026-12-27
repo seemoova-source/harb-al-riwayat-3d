@@ -54,6 +54,10 @@ const STAGES := {
 		"ambient": 0.30,
 		"exposure": 0.66,
 		"mix": ["ashbeast", "guard", "wraith", "crawler", "ashbeast"],
+		"boss_sprite": true,
+		"boss_dir": "res://assets/sprites/boss_ash/",
+		"boss_prefix": "bk",
+		"boss_h": 3.6,
 	},
 }
 
@@ -447,11 +451,12 @@ func _build_boss_sprite() -> void:
 	add_child(boss)
 	boss.position = Vector3(1.5, 0, -7.2)
 	boss_base_y = boss.position.y
-	var h := 3.1
+	var h := float(stage_cfg.get("boss_h", 3.1))
 	boss_sprite = AnimatedSprite3D.new()
 	boss_sprite.sprite_frames = SpriteFrames.new()
 	boss_sprite.sprite_frames.remove_animation("default")
-	var dir := "res://assets/sprites/boss/"
+	var dir := str(stage_cfg.get("boss_dir", "res://assets/sprites/boss/"))
+	var prefix := str(stage_cfg.get("boss_prefix", "bs"))
 	var start := 0
 	for anim in ["idle", "walk", "attack"]:
 		var n := 2 if anim == "idle" else (4 if anim == "walk" else 6)
@@ -459,9 +464,9 @@ func _build_boss_sprite() -> void:
 		boss_sprite.sprite_frames.set_animation_speed(anim, 3.0 if anim == "idle" else (7.0 if anim == "walk" else 10.0))
 		boss_sprite.sprite_frames.set_animation_loop(anim, anim != "attack")
 		for i in n:
-			boss_sprite.sprite_frames.add_frame(anim, load(dir + "bs" + str(start + i).pad_zeros(2) + ".png"))
+			boss_sprite.sprite_frames.add_frame(anim, load(dir + prefix + str(start + i).pad_zeros(2) + ".png"))
 		start += n
-	boss_sprite.pixel_size = h / 620.0
+	boss_sprite.pixel_size = h / float(stage_cfg.get("boss_px", 620.0))
 	boss_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	boss_sprite.shaded = false
 	boss_sprite.alpha_cut = AnimatedSprite3D.ALPHA_CUT_DISCARD
@@ -498,6 +503,10 @@ func _soft_shadow() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _build_boss() -> void:
+	# a stage can bring its own boss; the ash world fights as a painted sprite
+	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
+		_build_boss_sprite()
+		return
 	if sprite_hero and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://assets/sprites/boss")):
 		_build_boss_sprite()
 		return
