@@ -8,6 +8,7 @@ const NovelData = preload("res://scripts/novels.gd")
 const STAGES := {
 	1: {
 		"title": "وادي السراج",
+		"novel": "wadi",
 		"boss": "حارس وادي السراج",
 		"sky_top": Color(0.24, 0.33, 0.55),
 		"sky_horizon": Color(0.72, 0.60, 0.46),
@@ -20,6 +21,7 @@ const STAGES := {
 	},
 	2: {
 		"title": "مملكة ما وراء الزمن",
+		"novel": "mamlaka",
 		"boss": "زعيم المرحلة",
 		"sky_top": Color(0.10, 0.22, 0.26),
 		"sky_horizon": Color(0.36, 0.62, 0.58),
@@ -34,6 +36,7 @@ const STAGES := {
 	3: {
 		# the world of «قاتل الخلود», the novel's own title
 		"title": "قاتل الخلود",
+		"novel": "qatil",
 		"boss": "زعيم المرحلة",
 		"sky_top": Color(0.15, 0.05, 0.09),
 		"sky_horizon": Color(0.60, 0.20, 0.14),
@@ -43,7 +46,7 @@ const STAGES := {
 		"sun_energy": 1.05,
 		"ambient": 0.30,
 		"exposure": 0.66,
-		"mix": ["ogre", "guard", "wraith", "crawler", "wraith"],
+		"mix": ["ashbeast", "guard", "wraith", "crawler", "ashbeast"],
 	},
 }
 
@@ -88,6 +91,8 @@ const ENEMY_TYPES := [
 	 "scale": 0.98, "tint": Color(0.72, 0.78, 0.95), "hp": 60.0, "speed": 1.55, "reach": 2.3, "dmg": 8.0},
 	{"id": "wraith", "name": "شبح الرمل", "model": "res://assets/models/Orc_Male.glb",
 	 "scale": 0.92, "tint": Color(0.92, 0.80, 0.58), "hp": 45.0, "speed": 2.2, "reach": 2.1, "dmg": 7.0},
+	{"id": "ashbeast", "name": "وحش الرماد", "model": "res://assets/models/Orc_Male.glb",
+	 "scale": 1.10, "tint": Color(0.78, 0.52, 0.44), "hp": 72.0, "speed": 1.45, "reach": 2.5, "dmg": 9.0},
 ]
 
 const WALK_SPEED := 1.8  # metres per second, the same on keys and on touch
@@ -101,6 +106,9 @@ const ENEMY_SPRITES := {
 		"sprite_h": 2.05, "sprite_px": 320.0, "sprite_stride": 1.9},
 	"wraith": {"sprite_dir": "res://assets/sprites/enemies/wraith/", "sprite_prefix": "wr",
 		"sprite_h": 1.95, "sprite_px": 420.0, "sprite_stride": 1.9,
+		"sprite_counts": {"idle": 2, "walk": 8, "attack": 4}},
+	"ashbeast": {"sprite_dir": "res://assets/sprites/enemies/ashbeast/", "sprite_prefix": "ab",
+		"sprite_h": 2.30, "sprite_px": 420.0, "sprite_stride": 2.1,
 		"sprite_counts": {"idle": 2, "walk": 8, "attack": 4}},
 }
 
@@ -267,7 +275,7 @@ func _ready() -> void:
 	_build_minions()
 	_build_camera()
 	_build_hud()
-	if (story_test or (stage == 1 and not _story_seen())) and not demo and not win_test and not lose_test and not photo_mode:
+	if (story_test or not _story_seen()) and not demo and not win_test and not lose_test and not photo_mode:
 		_show_story()
 	if timing:
 		print("TIMING scene_ready=", Time.get_ticks_msec() - t_start_ms, "ms")
@@ -1719,7 +1727,7 @@ func _hero_down() -> void:
 func _show_story() -> void:
 	# the story card that stands between the title and the first fight. Every
 	# word on it comes from the novel data itself, nothing is invented here.
-	var nid := "wadi"
+	var nid := str(stage_cfg.get("novel", "wadi"))
 	var nv: Dictionary = NovelData.get_novel(nid)
 	if nv.is_empty():
 		return
@@ -1789,7 +1797,7 @@ func _show_story() -> void:
 			return
 		story_open = false
 		var d: Dictionary = pending_save if not pending_save.is_empty() else _read_save()
-		d["seen_story"] = true
+		d["seen_story_" + str(stage)] = true
 		pending_save = d
 		_save_now()
 		var tw := create_tween()
@@ -1818,7 +1826,11 @@ func _read_save() -> Dictionary:
 	return {}
 
 func _story_seen() -> bool:
-	return bool(_read_save().get("seen_story", false))
+	var d := pending_save if not pending_save.is_empty() else _read_save()
+	if bool(d.get("seen_story_" + str(stage), false)):
+		return true
+	# saves from before the card was per stage carry one plain flag for stage 1
+	return stage == 1 and bool(d.get("seen_story", false))
 func _show_end_banner(title: String, sub: String, col: Color, action: String) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 20
