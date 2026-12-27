@@ -19,7 +19,7 @@ const STAGES := {
 	},
 	2: {
 		"title": "مملكة ما وراء الزمن",
-		"boss": "سيد الساعة",
+		"boss": "زعيم المرحلة",
 		"sky_top": Color(0.10, 0.22, 0.26),
 		"sky_horizon": Color(0.36, 0.62, 0.58),
 		"ground": Color(0.08, 0.14, 0.14),
