@@ -1,6 +1,7 @@
 extends Node3D
 
 const WadiBuild = preload("res://scripts/wadi_build.gd")
+const NovelData = preload("res://scripts/novels.gd")
 
 # Two playable stages share the arena geometry but change light, palette, the
 # enemy mix and the boss. Stage 2 is the world of «مملكة ما وراء الزمن».
@@ -35,6 +36,8 @@ var stage := 1
 var stage_arg := false
 var next_stage_on_press := false
 var stage_cfg: Dictionary = {}
+var story_open := false
+var story_test := false
 
 # 3D battle scene: retargeted anime hero, shadow boss, hand-cast spells.
 # Demo: --demo=<seconds>   Interactive: normal run.
@@ -86,7 +89,7 @@ const ENEMY_SPRITES := {
 		"sprite_counts": {"idle": 2, "walk": 8, "attack": 4}},
 }
 
-const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4)]
+const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4), Vector3(-1.9, 0, -8.6)]
 
 const CAST := {
 	"fire": {"clip": "Spell_Simple_Shoot", "pitch": 1.00},
@@ -227,6 +230,8 @@ func _ready() -> void:
 			perf = true
 		elif a == "--timing":
 			timing = true
+		elif a == "--story":
+			story_test = true
 		elif a.begins_with("--stage="):
 			stage = int(a.substr(8))
 			stage_arg = true
@@ -247,6 +252,8 @@ func _ready() -> void:
 	_build_minions()
 	_build_camera()
 	_build_hud()
+	if (story_test or stage == 1) and not demo and not win_test and not lose_test and not photo_mode:
+		_show_story()
 	if timing:
 		print("TIMING scene_ready=", Time.get_ticks_msec() - t_start_ms, "ms")
 	if showcase:
@@ -1688,6 +1695,81 @@ func _hero_down() -> void:
 		fade.tween_property(mus, "volume_db", -34.0, 1.2)
 	_show_end_banner("هزيمة", "", Color(1.0, 0.42, 0.36), "حاول تاني")
 
+func _show_story() -> void:
+	# the story card that stands between the title and the first fight. Every
+	# word on it comes from the novel data itself, nothing is invented here.
+	var nid := "wadi"
+	var nv: Dictionary = NovelData.get_novel(nid)
+	if nv.is_empty():
+		return
+	story_open = true
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.018, 0.015, 1.0)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var vs := get_viewport().get_visible_rect().size
+	var cover_path := "res://assets/covers/%s.jpg" % nid
+	if ResourceLoader.exists(cover_path):
+		var tex := TextureRect.new()
+		tex.texture = load(cover_path)
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex.anchor_left = 0.42
+		tex.anchor_right = 1.0
+		tex.anchor_top = 0.0
+		tex.anchor_bottom = 1.0
+		tex.modulate = Color(1, 1, 1, 0.55)
+		layer.add_child(tex)
+		var fade := create_tween()
+		tex.modulate.a = 0.0
+		fade.tween_property(tex, "modulate:a", 0.55, 1.2)
+	var gold := Color(0.85, 0.71, 0.36)
+	var title := Label.new()
+	title.text = str(nv.get("title", ""))
+	title.add_theme_font_size_override("font_size", 64)
+	title.add_theme_color_override("font_color", gold)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	title.add_theme_constant_override("outline_size", 14)
+	title.text_direction = Control.TEXT_DIRECTION_RTL
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	title.position = Vector2(vs.x * 0.06, vs.y * 0.20)
+	title.size = Vector2(vs.x * 0.36, 90)
+	layer.add_child(title)
+	var sub := Label.new()
+	sub.text = str(nv.get("sub", ""))
+	sub.add_theme_font_size_override("font_size", 28)
+	sub.add_theme_color_override("font_color", Color(0.92, 0.87, 0.76))
+	sub.text_direction = Control.TEXT_DIRECTION_RTL
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sub.position = Vector2(vs.x * 0.06, vs.y * 0.20 + 86)
+	sub.size = Vector2(vs.x * 0.36, 50)
+	layer.add_child(sub)
+	var start := Button.new()
+	start.text = "ابدأ القتال"
+	start.add_theme_font_size_override("font_size", 30)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.12, 0.09, 0.95)
+	sb.border_color = Color(0.85, 0.70, 0.34, 1.0)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	start.add_theme_stylebox_override("normal", sb)
+	start.add_theme_stylebox_override("hover", sb)
+	start.add_theme_stylebox_override("pressed", sb)
+	start.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
+	start.custom_minimum_size = Vector2(260, 60)
+	start.position = Vector2(vs.x * 0.06, vs.y * 0.72)
+	start.size = Vector2(260, 60)
+	start.pressed.connect(func():
+		story_open = false
+		var tw := create_tween()
+		tw.tween_property(bg, "color:a", 0.0, 0.35)
+		tw.parallel().tween_property(layer, "offset:a", 0.0, 0.35)
+		await get_tree().create_timer(0.36).timeout
+		layer.queue_free())
+	layer.add_child(start)
 func _show_end_banner(title: String, sub: String, col: Color, action: String) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 20
@@ -1900,6 +1982,8 @@ func _process(dt: float) -> void:
 		if timing:
 			print("TIMING first_frame=", t_first_frame - t_start_ms, "ms")
 	_update_dmg(dt)
+	if story_open:
+		return
 	if perf:
 		perf_t += dt
 		perf_frames += 1
