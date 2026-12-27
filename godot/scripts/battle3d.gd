@@ -252,7 +252,7 @@ func _ready() -> void:
 	_build_minions()
 	_build_camera()
 	_build_hud()
-	if (story_test or stage == 1) and not demo and not win_test and not lose_test and not photo_mode:
+	if (story_test or (stage == 1 and not _story_seen())) and not demo and not win_test and not lose_test and not photo_mode:
 		_show_story()
 	if timing:
 		print("TIMING scene_ready=", Time.get_ticks_msec() - t_start_ms, "ms")
@@ -1762,14 +1762,42 @@ func _show_story() -> void:
 	start.custom_minimum_size = Vector2(260, 60)
 	start.position = Vector2(vs.x * 0.06, vs.y * 0.72)
 	start.size = Vector2(260, 60)
-	start.pressed.connect(func():
+	# tapping anywhere on the card starts the fight, not just the button
+	var begin := func():
+		if not story_open:
+			return
 		story_open = false
+		var d: Dictionary = pending_save if not pending_save.is_empty() else _read_save()
+		d["seen_story"] = true
+		pending_save = d
+		_save_now()
 		var tw := create_tween()
 		tw.tween_property(bg, "color:a", 0.0, 0.35)
-		tw.parallel().tween_property(layer, "offset:a", 0.0, 0.35)
+		tw.parallel().tween_property(title, "modulate:a", 0.0, 0.35)
+		tw.parallel().tween_property(sub, "modulate:a", 0.0, 0.35)
+		tw.parallel().tween_property(start, "modulate:a", 0.0, 0.35)
 		await get_tree().create_timer(0.36).timeout
-		layer.queue_free())
+		layer.queue_free()
+	start.pressed.connect(begin)
+	bg.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			begin.call())
 	layer.add_child(start)
+
+func _read_save() -> Dictionary:
+	# the shared save the rest of the game writes; gold or cleared proves it is ours
+	for p in ["user://save.json", "user://save.json.bak"]:
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var parsed = JSON.parse_string(f.get_as_text())
+		f.close()
+		if typeof(parsed) == TYPE_DICTIONARY and (parsed.has("gold") or parsed.has("cleared")):
+			return parsed
+	return {}
+
+func _story_seen() -> bool:
+	return bool(_read_save().get("seen_story", false))
 func _show_end_banner(title: String, sub: String, col: Color, action: String) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 20
