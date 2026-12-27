@@ -470,6 +470,15 @@ func _build_boss_sprite() -> void:
 		for i in n:
 			boss_sprite.sprite_frames.add_frame(anim, load(dir + prefix + str(start + i).pad_zeros(2) + ".png"))
 		start += n
+	# bosses whose sheet carries the four stagger frames also get a death beat
+	if ResourceLoader.exists(dir + prefix + str(start).pad_zeros(2) + ".png"):
+		boss_sprite.sprite_frames.add_animation("die")
+		boss_sprite.sprite_frames.set_animation_speed("die", 7.0)
+		boss_sprite.sprite_frames.set_animation_loop("die", false)
+		for i in 4:
+			var dp := dir + prefix + str(start + i).pad_zeros(2) + ".png"
+			if ResourceLoader.exists(dp):
+				boss_sprite.sprite_frames.add_frame("die", load(dp))
 	boss_sprite.pixel_size = h / float(stage_cfg.get("boss_px", 620.0))
 	boss_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	boss_sprite.shaded = false
@@ -1725,6 +1734,15 @@ func _boss_down() -> void:
 		await boss_ap.animation_finished
 		if boss_ap:
 			boss_ap.pause()
+	elif boss_sprite != null and boss_sprite.sprite_frames.has_animation("die"):
+		# the sprite boss staggers, then sinks and fades where it stood
+		boss_sprite.play("die")
+		await get_tree().create_timer(0.9).timeout
+		if is_instance_valid(boss_sprite):
+			var tw := create_tween()
+			tw.tween_property(boss_sprite, "modulate:a", 0.0, 0.7)
+			tw.parallel().tween_property(boss_sprite, "position:y", boss_sprite.position.y - 0.5, 0.7)
+			await tw.finished
 	else:
 		# sprite boss has no AnimationPlayer; give the fall-and-fade time to play
 		await get_tree().create_timer(1.5).timeout
