@@ -2,6 +2,40 @@ extends Node3D
 
 const WadiBuild = preload("res://scripts/wadi_build.gd")
 
+# Two playable stages share the arena geometry but change light, palette, the
+# enemy mix and the boss. Stage 2 is the world of «مملكة ما وراء الزمن».
+const STAGES := {
+	1: {
+		"title": "وادي السراج",
+		"boss": "حارس وادي السراج",
+		"sky_top": Color(0.24, 0.33, 0.55),
+		"sky_horizon": Color(0.72, 0.60, 0.46),
+		"ground": Color(0.20, 0.15, 0.11),
+		"fog": Color(0.62, 0.51, 0.40),
+		"sun": Color(1.0, 0.88, 0.72),
+		"sun_energy": 1.0,
+		"ambient": 0.32,
+		"exposure": 0.72,
+	},
+	2: {
+		"title": "مملكة ما وراء الزمن",
+		"boss": "سيد الساعة",
+		"sky_top": Color(0.10, 0.22, 0.26),
+		"sky_horizon": Color(0.36, 0.62, 0.58),
+		"ground": Color(0.08, 0.14, 0.14),
+		"fog": Color(0.34, 0.55, 0.52),
+		"sun": Color(0.78, 1.0, 0.94),
+		"sun_energy": 0.85,
+		"ambient": 0.40,
+		"exposure": 0.62,
+	},
+}
+
+var stage := 1
+var stage_arg := false
+var next_stage_on_press := false
+var stage_cfg: Dictionary = {}
+
 # 3D battle scene: retargeted anime hero, shadow boss, hand-cast spells.
 # Demo: --demo=<seconds>   Interactive: normal run.
 
@@ -188,6 +222,14 @@ func _ready() -> void:
 			perf = true
 		elif a == "--timing":
 			timing = true
+		elif a.begins_with("--stage="):
+			stage = int(a.substr(8))
+			stage_arg = true
+	if not stage_arg:
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null:
+			stage = int(gs.stage)
+	stage_cfg = STAGES.get(stage, STAGES[1])
 	t_start_ms = Time.get_ticks_msec()
 	_build_world()
 	_start_beds()
@@ -268,6 +310,25 @@ func _loop_player(path: String, db: float) -> AudioStreamPlayer:
 
 func _build_world() -> void:
 	WadiBuild.build(self)
+	_apply_stage_palette()
+
+func _apply_stage_palette() -> void:
+	if stage_cfg.is_empty():
+		return
+	for c in get_children():
+		if c is WorldEnvironment and c.environment != null:
+			var e: Environment = c.environment
+			if e.sky != null and e.sky.sky_material is ProceduralSkyMaterial:
+				var sm: ProceduralSkyMaterial = e.sky.sky_material
+				sm.sky_top_color = stage_cfg["sky_top"]
+				sm.sky_horizon_color = stage_cfg["sky_horizon"]
+				sm.ground_bottom_color = stage_cfg["ground"]
+			e.fog_light_color = stage_cfg["fog"]
+			e.ambient_light_energy = float(stage_cfg["ambient"])
+			e.tonemap_exposure = float(stage_cfg["exposure"])
+		elif c is DirectionalLight3D and c.shadow_enabled:
+			c.light_color = stage_cfg["sun"]
+			c.light_energy = float(stage_cfg["sun_energy"])
 
 func _build_hero() -> void:
 	var src_scene: PackedScene = load("res://assets/models/ual/AnimationLibrary_Godot_Standard.gltf")
@@ -451,8 +512,16 @@ func _boss_play(clip: String) -> void:
 
 func _build_minions() -> void:
 	var script: GDScript = load("res://scripts/enemy.gd")
-	for i in ENEMY_TYPES.size():
-		var cfg: Dictionary = (ENEMY_TYPES[i] as Dictionary).duplicate()
+	# stage 2 sends a different mix at the player: a pack of the fast ones and a
+	# single armoured guard, no ogre
+	var types: Array = ENEMY_TYPES
+	if stage == 2:
+		var by_id := {}
+		for t in ENEMY_TYPES:
+			by_id[str(t["id"])] = t
+		types = [by_id["crawler"], by_id["crawler"], by_id["crawler"], by_id["crawler"], by_id["guard"]]
+	for i in types.size():
+		var cfg: Dictionary = (types[i] as Dictionary).duplicate()
 		cfg["on_hit"] = func(d: float): _hurt_hero(d)
 		if sprite_hero and ENEMY_SPRITES.has(str(cfg.get("id", ""))):
 			cfg.merge(ENEMY_SPRITES[str(cfg["id"])], true)
@@ -576,7 +645,7 @@ func _build_hud() -> void:
 	)
 	hud.add_child(snd)
 	var l2 := Label.new()
-	l2.text = "حارس وادي السراج"
+	l2.text = str(stage_cfg.get("boss", "حارس وادي السراج"))
 	l2.anchor_left = 1.0
 	l2.anchor_right = 1.0
 	l2.offset_left = -400.0
@@ -1691,7 +1760,7 @@ func _show_end_banner(title: String, sub: String, col: Color, action: String) ->
 	b.add_theme_stylebox_override("pressed", bsb2)
 	b.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
-	b.pressed.connect(func(): get_tree().reload_current_scene())
+	b.pressed.connect(func(): _retry_or_next())
 	stack.add_child(b)
 
 func _fell_minions() -> void:
@@ -1792,8 +1861,19 @@ func _notification(what: int) -> void:
 		if not save_ok and not pending_save.is_empty():
 			_save_now()
 
+func _retry_or_next() -> void:
+	if next_stage_on_press:
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null:
+			gs.stage = mini(stage + 1, STAGES.size())
+	get_tree().reload_current_scene()
+
 func _show_victory(gold: int, xp: int) -> void:
-	_show_end_banner("انتصار!", "+%d ذهب     +%d خبرة" % [gold, xp], Color(1.0, 0.86, 0.45), "")
+	# after the last stage the banner just stands there; otherwise it offers the
+	# next one
+	next_stage_on_press = stage < STAGES.size()
+	var action := "المرحلة التالية" if next_stage_on_press else ""
+	_show_end_banner("انتصار!", "+%d ذهب     +%d خبرة" % [gold, xp], Color(1.0, 0.86, 0.45), action)
 
 func _photo(dt: float) -> void:
 	photo_t += dt
