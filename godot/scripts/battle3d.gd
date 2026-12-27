@@ -29,6 +29,21 @@ const STAGES := {
 		"sun_energy": 0.85,
 		"ambient": 0.40,
 		"exposure": 0.62,
+		"mix": ["wraith", "crawler", "wraith", "crawler", "guard"],
+	},
+	3: {
+		# the world of «قاتل الخلود», the novel's own title
+		"title": "قاتل الخلود",
+		"boss": "زعيم المرحلة",
+		"sky_top": Color(0.15, 0.05, 0.09),
+		"sky_horizon": Color(0.60, 0.20, 0.14),
+		"ground": Color(0.10, 0.06, 0.06),
+		"fog": Color(0.44, 0.15, 0.12),
+		"sun": Color(1.0, 0.56, 0.40),
+		"sun_energy": 1.05,
+		"ambient": 0.30,
+		"exposure": 0.66,
+		"mix": ["ogre", "guard", "wraith", "crawler", "wraith"],
 	},
 }
 
@@ -89,7 +104,7 @@ const ENEMY_SPRITES := {
 		"sprite_counts": {"idle": 2, "walk": 8, "attack": 4}},
 }
 
-const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4), Vector3(-1.9, 0, -8.6)]
+const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4), Vector3(-1.9, 0, -8.6), Vector3(2.0, 0, -9.8)]
 
 const CAST := {
 	"fire": {"clip": "Spell_Simple_Shoot", "pitch": 1.00},
@@ -527,11 +542,17 @@ func _build_minions() -> void:
 	# stage 2 sends a different mix at the player: a pack of the fast ones and a
 	# single armoured guard, no ogre
 	var types: Array = ENEMY_TYPES
-	if stage == 2:
+	var mix: Array = stage_cfg.get("mix", [])
+	if not mix.is_empty():
 		var by_id := {}
 		for t in ENEMY_TYPES:
 			by_id[str(t["id"])] = t
-		types = [by_id["wraith"], by_id["crawler"], by_id["wraith"], by_id["crawler"], by_id["guard"]]
+		var picked: Array = []
+		for mid in mix:
+			if by_id.has(str(mid)):
+				picked.append(by_id[str(mid)])
+		if not picked.is_empty():
+			types = picked
 	for i in types.size():
 		var cfg: Dictionary = (types[i] as Dictionary).duplicate()
 		cfg["on_hit"] = func(d: float): _hurt_hero(d)
