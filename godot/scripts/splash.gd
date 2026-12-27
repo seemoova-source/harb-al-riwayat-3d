@@ -53,6 +53,23 @@ func _ready() -> void:
 	title.offset_top = -60
 	add_child(title)
 
+	# three taps on the title switch the frame-rate readout on or off, so a
+	# tester can read the real numbers on the phone
+	var tap_zone := Button.new()
+	tap_zone.flat = true
+	tap_zone.focus_mode = Control.FOCUS_NONE
+	tap_zone.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	tap_zone.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	tap_zone.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	tap_zone.anchor_left = 0.0
+	tap_zone.anchor_right = 1.0
+	tap_zone.offset_top = 120.0
+	tap_zone.offset_bottom = 380.0
+	tap_zone.pressed.connect(func():
+		if PerfOverlay != null:
+			PerfOverlay.tap())
+	add_child(tap_zone)
+
 	var rule := ColorRect.new()
 	rule.color = Color(0.55, 0.43, 0.20, 1.0)
 	rule.position = Vector2(640 - 150, 470)
@@ -84,6 +101,12 @@ func _ready() -> void:
 
 	queue = paths.duplicate()
 	_next()
+	if "--taps" in OS.get_cmdline_user_args():
+		# dev check: three taps on the title must bring the readout up
+		await get_tree().create_timer(0.4).timeout
+		for i in 3:
+			PerfOverlay.tap()
+			await get_tree().create_timer(0.2).timeout
 
 func _next() -> void:
 	current += 1
