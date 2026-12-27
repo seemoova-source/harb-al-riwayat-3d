@@ -68,6 +68,8 @@ const ENEMY_TYPES := [
 	 "scale": 1.50, "tint": Color(0.95, 0.72, 0.42), "hp": 85.0, "speed": 1.15, "reach": 2.7, "dmg": 12.0},
 	{"id": "guard", "name": "حارس الرماد", "model": "res://assets/models/boss_guardian.glb",
 	 "scale": 0.98, "tint": Color(0.72, 0.78, 0.95), "hp": 60.0, "speed": 1.55, "reach": 2.3, "dmg": 8.0},
+	{"id": "wraith", "name": "شبح الرمل", "model": "res://assets/models/Orc_Male.glb",
+	 "scale": 0.92, "tint": Color(0.92, 0.80, 0.58), "hp": 45.0, "speed": 2.2, "reach": 2.1, "dmg": 7.0},
 ]
 
 const WALK_SPEED := 1.8  # metres per second, the same on keys and on touch
@@ -79,6 +81,9 @@ const ENEMY_SPRITES := {
 		"sprite_h": 2.35, "sprite_px": 320.0, "sprite_stride": 2.2},
 	"guard": {"sprite_dir": "res://assets/sprites/enemies/guard/", "sprite_prefix": "gd",
 		"sprite_h": 2.05, "sprite_px": 320.0, "sprite_stride": 1.9},
+	"wraith": {"sprite_dir": "res://assets/sprites/enemies/wraith/", "sprite_prefix": "wr",
+		"sprite_h": 1.95, "sprite_px": 420.0, "sprite_stride": 1.9,
+		"sprite_counts": {"idle": 2, "walk": 8, "attack": 4}},
 }
 
 const ENEMY_SPOTS := [Vector3(-3.6, 0, -6.6), Vector3(3.4, 0, -7.6), Vector3(0.4, 0, -5.4)]
@@ -519,7 +524,7 @@ func _build_minions() -> void:
 		var by_id := {}
 		for t in ENEMY_TYPES:
 			by_id[str(t["id"])] = t
-		types = [by_id["crawler"], by_id["crawler"], by_id["crawler"], by_id["crawler"], by_id["guard"]]
+		types = [by_id["wraith"], by_id["crawler"], by_id["wraith"], by_id["crawler"], by_id["guard"]]
 	for i in types.size():
 		var cfg: Dictionary = (types[i] as Dictionary).duplicate()
 		cfg["on_hit"] = func(d: float): _hurt_hero(d)
