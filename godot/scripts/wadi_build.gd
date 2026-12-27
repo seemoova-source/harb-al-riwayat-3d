@@ -50,6 +50,10 @@ static func _environment(root: Node3D) -> void:
 	sun.light_energy = 1.0
 	sun.light_color = Color(1.0, 0.88, 0.72)
 	sun.shadow_enabled = true
+	# two cascades are plenty for one arena and cost the phone a lot less than
+	# the default four; the blend pass is not worth its fill rate here either
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_blend_splits = false
 	sun.directional_shadow_max_distance = 48.0
 	root.add_child(sun)
 

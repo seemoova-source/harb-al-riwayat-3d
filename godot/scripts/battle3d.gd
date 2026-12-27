@@ -128,6 +128,11 @@ var showcase_from := 0
 const SHOWCASE_STEP := 1.7
 const SHOWCASE_COUNT := 4
 var photo_t := 0.0
+var timing := false
+var t_start_ms := 0
+var t_first_frame := -1
+var pending_save: Dictionary = {}
+var save_ok := true
 var book_now := false
 var touch_test := false
 var book_shown := false
@@ -181,6 +186,9 @@ func _ready() -> void:
 			photo_mode = true
 		elif a == "--perf":
 			perf = true
+		elif a == "--timing":
+			timing = true
+	t_start_ms = Time.get_ticks_msec()
 	_build_world()
 	_start_beds()
 	_big_floor()
@@ -192,6 +200,8 @@ func _ready() -> void:
 	_build_minions()
 	_build_camera()
 	_build_hud()
+	if timing:
+		print("TIMING scene_ready=", Time.get_ticks_msec() - t_start_ms, "ms")
 	if showcase:
 		# keep both fighters standing for the whole showcase clip
 		boss_hp_max = 99999.0
@@ -231,6 +241,8 @@ func _big_floor() -> void:
 	gm.roughness = 1.0
 	g.material_override = gm
 	g.position = Vector3(0, -0.08, 0)
+	# the floor cannot cast onto anything, so keep it out of the shadow pass
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(g)
 
 func _start_beds() -> void:
@@ -451,6 +463,8 @@ func _build_minions() -> void:
 		e.setup(cfg)
 		minions.append(e)
 	print("MINIONS ready n=", minions.size())
+	if timing:
+		print("TIMING battle_ready=", Time.get_ticks_msec() - t_start_ms, "ms")
 	if lose_test:
 		await get_tree().create_timer(1.0).timeout
 		_hero_down()
@@ -1721,27 +1735,8 @@ func _award_victory() -> void:
 	var xps: Dictionary = d.get("xps", {})
 	xps["wadi"] = int(xps.get("wadi", 0)) + xp
 	d["xps"] = xps
-	var tmp := "user://save.json.tmp"
-	var w := FileAccess.open(tmp, FileAccess.WRITE)
-	if w == null:
-		push_warning("victory: cannot open temp save")
-		return
-	w.store_string(JSON.stringify(d))
-	w.close()
-	var check := FileAccess.open(tmp, FileAccess.READ)
-	var ok := check != null and JSON.parse_string(check.get_as_text()) != null
-	if check != null:
-		check.close()
-	if not ok:
-		push_warning("victory: temp save did not verify, leaving the old save")
-		return
-	var dir := DirAccess.open("user://")
-	if dir != null:
-		if dir.file_exists("save.json.bak"):
-			dir.remove("save.json.bak")
-		if dir.file_exists("save.json"):
-			dir.rename("save.json", "save.json.bak")
-		dir.rename("save.json.tmp", "save.json")
+	pending_save = d
+	_save_now()
 	_clear_dmg_numbers()
 	if mus != null:
 		var fade := create_tween()
@@ -1756,6 +1751,46 @@ func _award_victory() -> void:
 	sting.play()
 	print("VICTORY gold+=", gold, " xp+=", xp, " total_gold=", int(d["gold"]), " wadi_xp=", int(xps["wadi"]))
 	_show_victory(gold, xp)
+
+func _save_now() -> void:
+	# atomic write: temp file, verify, keep the previous save as .bak. A failed
+	# write leaves pending_save set so the pause/close handler can try again.
+	if pending_save.is_empty():
+		return
+	var t0 := Time.get_ticks_msec()
+	var tmp := "user://save.json.tmp"
+	var w := FileAccess.open(tmp, FileAccess.WRITE)
+	if w == null:
+		push_warning("victory: cannot open temp save")
+		save_ok = false
+		return
+	w.store_string(JSON.stringify(pending_save))
+	w.close()
+	var check := FileAccess.open(tmp, FileAccess.READ)
+	var ok := check != null and JSON.parse_string(check.get_as_text()) != null
+	if check != null:
+		check.close()
+	if not ok:
+		push_warning("victory: temp save did not verify, leaving the old save")
+		save_ok = false
+		return
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		if dir.file_exists("save.json.bak"):
+			dir.remove("save.json.bak")
+		if dir.file_exists("save.json"):
+			dir.rename("save.json", "save.json.bak")
+		dir.rename("save.json.tmp", "save.json")
+	save_ok = true
+	if timing:
+		print("TIMING save_write=", Time.get_ticks_msec() - t0, "ms")
+
+func _notification(what: int) -> void:
+	# last chance to land the save if the write failed at victory and the
+	# player leaves the app before anything else retries it
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if not save_ok and not pending_save.is_empty():
+			_save_now()
 
 func _show_victory(gold: int, xp: int) -> void:
 	_show_end_banner("انتصار!", "+%d ذهب     +%d خبرة" % [gold, xp], Color(1.0, 0.86, 0.45), "")
@@ -1775,6 +1810,10 @@ func _photo(dt: float) -> void:
 		cam.look_at(hp + Vector3(0.0, 1.54, 0.0))
 
 func _process(dt: float) -> void:
+	if t_first_frame < 0:
+		t_first_frame = Time.get_ticks_msec()
+		if timing:
+			print("TIMING first_frame=", t_first_frame - t_start_ms, "ms")
 	_update_dmg(dt)
 	if perf:
 		perf_t += dt
@@ -1832,10 +1871,11 @@ func _process(dt: float) -> void:
 	look_target = look_target.lerp(look, 1.0 - pow(0.004, dt))
 	cam.look_at(look_target)
 	if hero_sprite != null:
-		var moved := (hero.position - last_hero_pos).length()
-		var mps := moved / maxf(get_process_delta_time(), 0.001)
+		# the walk cycle follows the speed the hero is actually meant to move
+		# at, not a per-frame position delta: a single hitched frame used to
+		# double the measured speed and make the legs skip
 		last_hero_pos = hero.position
-		hero_sprite.call("set_walk_speed", mps)
+		hero_sprite.call("set_walk_speed", WALK_SPEED if walking else 0.0)
 		if state == "attack" or state == "cast":
 			hero_sprite.call("play_state", "attack")
 		elif walking:
