@@ -68,6 +68,7 @@ const STAGES := {
 var stage := 1
 var stage_arg := false
 var next_stage_on_press := false
+var wrap_to_first := false
 var stage_cfg: Dictionary = {}
 var story_open := false
 var story_test := false
@@ -2049,8 +2050,13 @@ func _notification(what: int) -> void:
 			_save_now()
 
 func _retry_or_next() -> void:
-	if next_stage_on_press:
-		var gs := get_node_or_null("/root/GameState")
+	# winning the last stage loops back to the first one, so the banner always
+	# has somewhere to go instead of leaving the player stuck on it
+	var gs := get_node_or_null("/root/GameState")
+	if wrap_to_first:
+		if gs != null:
+			gs.stage = 1
+	elif next_stage_on_press:
 		if gs != null:
 			gs.stage = mini(stage + 1, STAGES.size())
 	get_tree().reload_current_scene()
@@ -2059,8 +2065,12 @@ func _show_victory(gold: int, xp: int) -> void:
 	# after the last stage the banner just stands there; otherwise it offers the
 	# next one
 	next_stage_on_press = stage < STAGES.size()
-	var action := "المرحلة التالية" if next_stage_on_press else ""
-	_show_end_banner("انتصار!", "+%d ذهب     +%d خبرة" % [gold, xp], Color(1.0, 0.86, 0.45), action)
+	wrap_to_first = not next_stage_on_press
+	var action := "المرحلة التالية" if next_stage_on_press else "من الأول"
+	var sub := "+%d ذهب     +%d خبرة" % [gold, xp]
+	if wrap_to_first:
+		sub += "\nخلصت المراحل التلاتة"
+	_show_end_banner("انتصار!", sub, Color(1.0, 0.86, 0.45), action)
 
 func _photo(dt: float) -> void:
 	photo_t += dt
