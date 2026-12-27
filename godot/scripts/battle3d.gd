@@ -10,6 +10,8 @@ const STAGES := {
 		"title": "وادي السراج",
 		"novel": "wadi",
 		"boss": "حارس وادي السراج",
+		"boss_hp": 220.0,
+		"boss_dmg": 9.0,
 		"sky_top": Color(0.24, 0.33, 0.55),
 		"sky_horizon": Color(0.72, 0.60, 0.46),
 		"ground": Color(0.20, 0.15, 0.11),
@@ -29,6 +31,8 @@ const STAGES := {
 		"boss_prefix": "bm",
 		"boss_h": 3.4,
 		"boss": "زعيم المرحلة",
+		"boss_hp": 300.0,
+		"boss_dmg": 11.0,
 		"sky_top": Color(0.10, 0.22, 0.26),
 		"sky_horizon": Color(0.36, 0.62, 0.58),
 		"ground": Color(0.08, 0.14, 0.14),
@@ -62,6 +66,8 @@ const STAGES := {
 		"boss_dir": "res://assets/sprites/boss_ash/",
 		"boss_prefix": "bk",
 		"boss_h": 3.6,
+		"boss_hp": 400.0,
+		"boss_dmg": 13.0,
 	},
 }
 
@@ -279,6 +285,11 @@ func _ready() -> void:
 		if gs != null:
 			stage = int(gs.stage)
 	stage_cfg = STAGES.get(stage, STAGES[1])
+	# each stage's boss is tougher than the one before it
+	boss_hp_max = float(stage_cfg.get("boss_hp", 220.0))
+	boss_hp = boss_hp_max
+	if timing:
+		print("STAGE ", stage, " boss_hp=", boss_hp_max, " boss_dmg=", float(stage_cfg.get("boss_dmg", 9.0)))
 	t_start_ms = Time.get_ticks_msec()
 	_build_world()
 	_start_beds()
@@ -2293,7 +2304,7 @@ func _boss_attack() -> void:
 	_boss_play(_boss_clip("attack"))
 	await get_tree().create_timer(0.55).timeout
 	if boss_hp > 0.0 and hero != null and hero.position.distance_to(boss.position) < 3.4:
-		_hurt_hero(9.0)
+		_hurt_hero(float(stage_cfg.get("boss_dmg", 9.0)))
 	await get_tree().create_timer(0.75).timeout
 	boss_busy = false
 	if boss_hp > 0.0:
