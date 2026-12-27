@@ -22,6 +22,8 @@ const STAGES := {
 	2: {
 		"title": "مملكة ما وراء الزمن",
 		"novel": "mamlaka",
+		"amb": "res://assets/audio/amb_clock_loop.wav",
+		"music": "res://assets/audio/music_mamlaka_loop.wav",
 		"boss": "زعيم المرحلة",
 		"sky_top": Color(0.10, 0.22, 0.26),
 		"sky_horizon": Color(0.36, 0.62, 0.58),
@@ -37,6 +39,11 @@ const STAGES := {
 		# the world of «قاتل الخلود», the novel's own title
 		"title": "قاتل الخلود",
 		"novel": "qatil",
+		"amb": "res://assets/audio/amb_ember_loop.wav",
+		"music": "res://assets/audio/music_qatil_loop.wav",
+		# the ash world sits lower so the drum rumble never covers a hit
+		"amb_db": -22.0,
+		"music_db": -15.0,
 		"boss": "زعيم المرحلة",
 		"sky_top": Color(0.15, 0.05, 0.09),
 		"sky_horizon": Color(0.60, 0.20, 0.14),
@@ -325,8 +332,9 @@ func _big_floor() -> void:
 func _start_beds() -> void:
 	# looping wind ambience under a low battle drum bed; both are synthesised
 	# in the repo (build3d/make_music.py) so nothing here is a paid asset
-	amb = _loop_player("res://assets/audio/amb_wind_loop.wav", -19.0)
-	mus = _loop_player("res://assets/audio/battle_music_loop.wav", -13.0)
+	# every stage brings its own air and its own tempo; the defaults are the valley
+	amb = _loop_player(str(stage_cfg.get("amb", "res://assets/audio/amb_wind_loop.wav")), float(stage_cfg.get("amb_db", -19.0)))
+	mus = _loop_player(str(stage_cfg.get("music", "res://assets/audio/battle_music_loop.wav")), float(stage_cfg.get("music_db", -13.0)))
 	print("BEDS amb=", amb.playing, " music=", mus.playing)
 
 func _loop_player(path: String, db: float) -> AudioStreamPlayer:
