@@ -622,6 +622,17 @@ func _boss_play(clip: String) -> void:
 
 const CHAPTER_POOL := ["crawler", "wraith", "guard", "ogre", "ashbeast"]
 
+func _chapter_title() -> String:
+	if chapter_nid == "" or chapter_num <= 0:
+		return ""
+	var nv: Dictionary = NovelData.get_novel(chapter_nid)
+	if nv.is_empty():
+		return ""
+	var titles: Array = nv.get("chapters", [])
+	if chapter_num - 1 >= titles.size():
+		return ""
+	return str(titles[chapter_num - 1])
+
 func _chapter_fight() -> Dictionary:
 	# one fight per chapter on the novel's own world. The pool of enemies opens
 	# up every four chapters, the crowd grows every three, and everything hits
@@ -794,6 +805,25 @@ func _build_hud() -> void:
 		chl.offset_top = 4.0
 		chl.offset_bottom = 34.0
 		hud.add_child(chl)
+		# the chapter's own name from the novel data, so the fight has a place
+		# in the story instead of being a nameless arena round
+		var ctitle := _chapter_title()
+		if ctitle != "":
+			var ctl := Label.new()
+			ctl.text = ctitle
+			ctl.add_theme_font_size_override("font_size", 17)
+			ctl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.76))
+			ctl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+			ctl.add_theme_constant_override("outline_size", 6)
+			ctl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ctl.text_direction = Control.TEXT_DIRECTION_RTL
+			ctl.anchor_left = 0.5
+			ctl.anchor_right = 0.5
+			ctl.offset_left = -260.0
+			ctl.offset_right = 260.0
+			ctl.offset_top = 34.0
+			ctl.offset_bottom = 62.0
+			hud.add_child(ctl)
 	flash = ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.0)
 	flash.anchor_right = 1.0
