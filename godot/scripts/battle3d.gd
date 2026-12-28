@@ -280,6 +280,14 @@ func _ready() -> void:
 			timing = true
 		elif a == "--story":
 			story_test = true
+		elif a.begins_with("--chapter="):
+			# test hook: pretend the shelf sent us in for this chapter
+			var parts := a.substr(10).split(":")
+			if parts.size() == 2:
+				var gs0 := get_node_or_null("/root/GameState")
+				if gs0 != null:
+					gs0.chapter_nid = parts[0]
+					gs0.chapter_num = int(parts[1])
 		elif a.begins_with("--stage="):
 			stage = int(a.substr(8))
 			stage_arg = true
@@ -2034,6 +2042,18 @@ func _award_victory() -> void:
 	# the save remembers how far he got, so a relaunch carries on from the next
 	# stage instead of the first one
 	d["battle_stage"] = mini(stage + 1, STAGES.size())
+	# the shelf can send the player in for a chapter: winning it clears that
+	# chapter the same way the 2D battle does, or the next one stays locked
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and str(gs.chapter_nid) != "":
+		var nid := str(gs.chapter_nid)
+		var cl: Dictionary = d.get("cleared", {})
+		if not cl.has(nid):
+			cl[nid] = {}
+		cl[nid][str(gs.chapter_num)] = true
+		d["cleared"] = cl
+		print("CHAPTER cleared ", nid, " ", gs.chapter_num)
+		gs.chapter_nid = ""
 	pending_save = d
 	_save_now()
 	_clear_dmg_numbers()

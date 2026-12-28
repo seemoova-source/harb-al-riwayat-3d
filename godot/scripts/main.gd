@@ -21,7 +21,12 @@ const LINKS := [
 	{"name": "ميديافاير (كل الملفات)", "url": "https://www.mediafire.com/folder/16blvi5iysxqm"},
 ]
 
-const GAME_VERSION := "0.9.9"
+const GAME_VERSION := "0.9.10"
+
+# novels whose world already exists in the 3D arena; their first chapter opens
+# there instead of in the 2D battle. The rest keep the 2D battle until the 3D
+# side covers them, so nothing is taken away from the player.
+const STAGE3D := {"wadi": 1, "mamlaka": 2, "qatil": 3}
 
 const GOLD := Color("d9b978")
 const CREAM := Color("f4ead6")
@@ -394,6 +399,16 @@ func start_battle(nid: String, ch: int) -> void:
 	screen = "battle"
 	cur_nid = nid
 	last_play = {"nid": nid, "ch": ch}
+	# first chapter of a novel that has a 3D world: fight it in the arena
+	if ch == 1 and STAGE3D.has(nid):
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null:
+			gs.stage = int(STAGE3D[nid])
+			gs.chapter_nid = nid
+			gs.chapter_num = ch
+		save_game()
+		get_tree().change_scene_to_file("res://Battle3D.tscn")
+		return
 	save_game()
 	_clear_screens()
 	var nv := NovelData.get_novel(nid)

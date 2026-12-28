@@ -9,6 +9,11 @@ const STAGE_COUNT := 3
 
 var stage := 1
 
+## When the shelf sends the player into the arena for a chapter, the battle
+## clears that chapter on victory. Empty when the arena was opened on its own.
+var chapter_nid := ""
+var chapter_num := 0
+
 func _ready() -> void:
 	stage = _saved_stage()
 
