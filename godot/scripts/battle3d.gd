@@ -1755,8 +1755,14 @@ func _boss_down() -> void:
 			tw.tween_property(boss_sprite, "modulate:a", 0.0, 0.7)
 			tw.parallel().tween_property(boss_sprite, "position:y", boss_sprite.position.y - 0.5, 0.7)
 			await tw.finished
+	elif boss_sprite != null:
+		# no stagger frames in this sheet: it holds its last pose and sinks away
+		var tw := create_tween()
+		tw.tween_property(boss_sprite, "modulate:a", 0.0, 1.2)
+		tw.parallel().tween_property(boss_sprite, "position:y", boss_sprite.position.y - 0.5, 1.2)
+		await tw.finished
 	else:
-		# sprite boss has no AnimationPlayer; give the fall-and-fade time to play
+		# mesh boss has no AnimationPlayer; give the fall-and-fade time to play
 		await get_tree().create_timer(1.5).timeout
 	_award_victory()
 
