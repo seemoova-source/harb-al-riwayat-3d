@@ -241,7 +241,14 @@ func show_shelf() -> void:
 	# the app opens on the 3D arena, but from the shelf there was no way back
 	# to it except restarting, so it gets its own door here
 	var arena := _button("معركة 3D", Rect2(_vw() - 330, 20, 140, 52), 20)
-	arena.pressed.connect(func(): get_tree().change_scene_to_file("res://Battle3D.tscn"))
+	arena.pressed.connect(func():
+		# the arena opened on its own is not a chapter fight
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null:
+			gs.chapter_nid = ""
+			gs.chapter_num = 0
+			gs.chapter_total = 0
+		get_tree().change_scene_to_file("res://Battle3D.tscn"))
 	screens.add_child(arena)
 
 
@@ -408,12 +415,14 @@ func start_battle(nid: String, ch: int) -> void:
 	cur_nid = nid
 	last_play = {"nid": nid, "ch": ch}
 	# first chapter of a novel that has a 3D world: fight it in the arena
-	if ch == 1 and STAGE3D.has(nid):
+	if ch >= 1 and STAGE3D.has(nid):
 		var gs := get_node_or_null("/root/GameState")
 		if gs != null:
 			gs.stage = int(STAGE3D[nid])
 			gs.chapter_nid = nid
 			gs.chapter_num = ch
+			var cnov := NovelData.get_novel(nid)
+			gs.chapter_total = int(cnov["count"]) if cnov.size() > 0 else 0
 		save_game()
 		get_tree().change_scene_to_file("res://Battle3D.tscn")
 		return

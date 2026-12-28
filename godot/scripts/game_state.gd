@@ -13,6 +13,7 @@ var stage := 1
 ## clears that chapter on victory. Empty when the arena was opened on its own.
 var chapter_nid := ""
 var chapter_num := 0
+var chapter_total := 0
 
 func _ready() -> void:
 	stage = _saved_stage()

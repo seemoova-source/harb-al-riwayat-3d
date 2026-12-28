@@ -73,6 +73,10 @@ const STAGES := {
 
 var stage := 1
 var stage_arg := false
+# 0 = a plain arena stage; 1..N = a chapter fight on the same world
+var chapter_num := 0
+var chapter_total := 0
+var chapter_nid := ""
 var next_stage_on_press := false
 var wrap_to_first := false
 var stage_cfg: Dictionary = {}
@@ -170,6 +174,7 @@ var hero_hp_bar: ProgressBar
 var boss_hp_bar: ProgressBar
 var boss_hp := 220.0
 var boss_hp_max := 220.0
+var boss_dmg := 9.0
 var hero_hp := 120.0
 var hero_hp_max := 120.0
 var boss_slow := 0.0
@@ -283,11 +288,13 @@ func _ready() -> void:
 		elif a.begins_with("--chapter="):
 			# test hook: pretend the shelf sent us in for this chapter
 			var parts := a.substr(10).split(":")
-			if parts.size() == 2:
+			if parts.size() >= 2:
 				var gs0 := get_node_or_null("/root/GameState")
 				if gs0 != null:
 					gs0.chapter_nid = parts[0]
 					gs0.chapter_num = int(parts[1])
+					var nv0: Dictionary = NovelData.get_novel(parts[0])
+					gs0.chapter_total = int(nv0["count"]) if nv0.size() > 0 else 0
 		elif a.begins_with("--stage="):
 			stage = int(a.substr(8))
 			stage_arg = true
@@ -296,9 +303,20 @@ func _ready() -> void:
 		if gs != null:
 			stage = int(gs.stage)
 	stage_cfg = STAGES.get(stage, STAGES[1])
-	# each stage's boss is tougher than the one before it
-	boss_hp_max = float(stage_cfg.get("boss_hp", 220.0))
+	var gsc := get_node_or_null("/root/GameState")
+	if gsc != null:
+		chapter_num = int(gsc.chapter_num)
+		chapter_total = int(gsc.chapter_total)
+		chapter_nid = str(gsc.chapter_nid)
+	var chf := _chapter_fight()
+	# each stage's boss is tougher than the one before it, and a later chapter
+	# of the same world tougher still
+	boss_hp_max = float(stage_cfg.get("boss_hp", 220.0)) * float(chf.get("boss_hp", 1.0))
 	boss_hp = boss_hp_max
+	boss_dmg = float(stage_cfg.get("boss_dmg", 9.0)) * float(chf.get("boss_dmg", 1.0))
+	if chapter_num > 0:
+		print("CHAPTER fight ", chapter_nid, " ", chapter_num, "/", chapter_total,
+			" mix=", chf.get("mix", []), " hp=", boss_hp_max, " dmg=", boss_dmg)
 	if timing:
 		print("STAGE ", stage, " boss_hp=", boss_hp_max, " boss_dmg=", float(stage_cfg.get("boss_dmg", 9.0)))
 	t_start_ms = Time.get_ticks_msec()
@@ -602,6 +620,29 @@ func _boss_play(clip: String) -> void:
 		boss_ap.play(clip)
 		boss_ap.seek(0.0, true)
 
+const CHAPTER_POOL := ["crawler", "wraith", "guard", "ogre", "ashbeast"]
+
+func _chapter_fight() -> Dictionary:
+	# one fight per chapter on the novel's own world. The pool of enemies opens
+	# up every four chapters, the crowd grows every three, and everything hits
+	# harder as he goes. Built from the chapter number alone, so the same
+	# chapter always plays the same way.
+	if chapter_num <= 0:
+		return {}
+	var ch := chapter_num
+	var unlocked := clampi(1 + int((ch - 1) / 4), 1, CHAPTER_POOL.size())
+	var count := clampi(4 + int((ch - 1) / 3), 4, 7)
+	var mix: Array = []
+	for i in count:
+		mix.append(CHAPTER_POOL[(i * 7 + ch * 3) % unlocked])
+	return {
+		"mix": mix,
+		"hp": 1.0 + 0.07 * float(ch - 1),
+		"dmg": 1.0 + 0.05 * float(ch - 1),
+		"boss_hp": 1.0 + 0.10 * float(ch - 1),
+		"boss_dmg": 1.0 + 0.06 * float(ch - 1),
+	}
+
 func _build_minions() -> void:
 	var script: GDScript = load("res://scripts/enemy.gd")
 	# stage 2 sends a different mix at the player: a pack of the fast ones and a
@@ -618,15 +659,33 @@ func _build_minions() -> void:
 				picked.append(by_id[str(mid)])
 		if not picked.is_empty():
 			types = picked
+	var chf := _chapter_fight()
+	if not chf.is_empty():
+		var by_id2 := {}
+		for t in ENEMY_TYPES:
+			by_id2[str(t["id"])] = t
+		var picked2: Array = []
+		for mid in chf["mix"]:
+			if by_id2.has(str(mid)):
+				picked2.append(by_id2[str(mid)])
+		if not picked2.is_empty():
+			types = picked2
 	for i in types.size():
 		var cfg: Dictionary = (types[i] as Dictionary).duplicate()
+		if not chf.is_empty():
+			cfg["hp"] = float(cfg.get("hp", 40.0)) * float(chf["hp"])
+			cfg["dmg"] = float(cfg.get("dmg", 6.0)) * float(chf["dmg"])
 		cfg["on_hit"] = func(d: float): _hurt_hero(d)
 		if sprite_hero and ENEMY_SPRITES.has(str(cfg.get("id", ""))):
 			cfg.merge(ENEMY_SPRITES[str(cfg["id"])], true)
 		var e: Node3D = Node3D.new()
 		e.set_script(script)
 		add_child(e)
-		e.position = ENEMY_SPOTS[i % ENEMY_SPOTS.size()]
+		var spot: Vector3 = ENEMY_SPOTS[i % ENEMY_SPOTS.size()]
+		if i >= ENEMY_SPOTS.size():
+			# a sixth and seventh enemy stand a step out from the first two
+			spot += Vector3(1.1 * float(i - ENEMY_SPOTS.size() + 1), 0.0, 0.9)
+		e.position = spot
 		e.setup(cfg)
 		minions.append(e)
 	print("MINIONS ready n=", minions.size())
@@ -2041,7 +2100,8 @@ func _award_victory() -> void:
 	d["xps"] = xps
 	# the save remembers how far he got, so a relaunch carries on from the next
 	# stage instead of the first one
-	d["battle_stage"] = mini(stage + 1, STAGES.size())
+	if chapter_num <= 0:
+		d["battle_stage"] = mini(stage + 1, STAGES.size())
 	# the shelf can send the player in for a chapter: winning it clears that
 	# chapter the same way the 2D battle does, or the next one stays locked
 	var gs := get_node_or_null("/root/GameState")
@@ -2115,6 +2175,16 @@ func _retry_or_next() -> void:
 	# winning the last stage loops back to the first one, so the banner always
 	# has somewhere to go instead of leaving the player stuck on it
 	var gs := get_node_or_null("/root/GameState")
+	if chapter_num > 0:
+		if chapter_num < chapter_total and gs != null:
+			# carry on with the next chapter of the same novel
+			gs.chapter_nid = chapter_nid
+			gs.chapter_num = chapter_num + 1
+			gs.chapter_total = chapter_total
+			get_tree().reload_current_scene()
+		else:
+			get_tree().change_scene_to_file("res://Main.tscn")
+		return
 	if wrap_to_first:
 		if gs != null:
 			gs.stage = 1
@@ -2126,10 +2196,22 @@ func _retry_or_next() -> void:
 func _show_victory(gold: int, xp: int) -> void:
 	# after the last stage the banner just stands there; otherwise it offers the
 	# next one
+	var sub := "+%d ذهب     +%d خبرة" % [gold, xp]
+	if chapter_num > 0:
+		# a chapter fight leads to the next chapter, and the last one leads out
+		var more := chapter_num < chapter_total
+		next_stage_on_press = false
+		wrap_to_first = not more
+		var action := "الفصل التالي" if more else "رجوع للرف"
+		if more:
+			sub += "\nالفصل %d خلص" % chapter_num
+		else:
+			sub += "\nخلصت فصول الرواية"
+		_show_end_banner("انتصار!", sub, Color(1.0, 0.86, 0.45), action)
+		return
 	next_stage_on_press = stage < STAGES.size()
 	wrap_to_first = not next_stage_on_press
 	var action := "المرحلة التالية" if next_stage_on_press else "من الأول"
-	var sub := "+%d ذهب     +%d خبرة" % [gold, xp]
 	if wrap_to_first:
 		sub += "\nخلصت المراحل التلاتة"
 	_show_end_banner("انتصار!", sub, Color(1.0, 0.86, 0.45), action)
@@ -2355,7 +2437,7 @@ func _boss_attack() -> void:
 	_boss_play(_boss_clip("attack"))
 	await get_tree().create_timer(0.55).timeout
 	if boss_hp > 0.0 and hero != null and hero.position.distance_to(boss.position) < 3.4:
-		_hurt_hero(float(stage_cfg.get("boss_dmg", 9.0)))
+		_hurt_hero(boss_dmg)
 	await get_tree().create_timer(0.75).timeout
 	boss_busy = false
 	if boss_hp > 0.0:
