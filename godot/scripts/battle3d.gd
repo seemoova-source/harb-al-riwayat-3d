@@ -1132,13 +1132,17 @@ func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label
 	sm.radius = 0.30
 	sm.height = 0.60
 	orb.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 6.0
+	var mat := SpellLook.smoke(Color(0.10, 0.03, 0.02), Color(1.0, 0.72, 0.28), 0.92, 0.5)
 	orb.material_override = mat
 	add_child(orb)
+	# the coal itself, burning inside the smoke
+	var core := MeshInstance3D.new()
+	var cs := SphereMesh.new()
+	cs.radius = 0.17
+	cs.height = 0.34
+	core.mesh = cs
+	core.material_override = SpellLook.glow(Color(1.0, 0.66, 0.24, 0.95), 4.0)
+	orb.add_child(core)
 	var light := OmniLight3D.new()
 	light.light_color = col
 	light.light_energy = 4.0
@@ -1153,29 +1157,78 @@ func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label
 	trail.timeout.connect(func():
 		var t := MeshInstance3D.new()
 		var ts := SphereMesh.new()
-		ts.radius = 0.16
-		ts.height = 0.32
+		ts.radius = 0.15
+		ts.height = 0.30
 		t.mesh = ts
-		var tm := StandardMaterial3D.new()
-		tm.albedo_color = col
-		tm.emission_enabled = true
-		tm.emission = col
-		tm.emission_energy_multiplier = 3.0
-		tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		t.material_override = tm
+		var puff := SpellLook.smoke(Color(0.09, 0.05, 0.04), Color(1.0, 0.66, 0.26), 0.65, 0.6)
+		t.material_override = puff
 		t.position = orb.position + Vector3(randf_range(-0.08, 0.08), randf_range(-0.08, 0.08), 0)
 		add_child(t)
 		var tw2 := create_tween()
-		tw2.tween_property(t, "scale", Vector3(0.05, 0.05, 0.05), 0.35)
-		tw2.parallel().tween_property(tm, "albedo_color:a", 0.0, 0.35)
-		tw2.tween_callback(t.queue_free))
+		tw2.tween_property(t, "scale", Vector3(1.7, 1.7, 1.7), 0.30)
+		tw2.parallel().tween_method(func(v): puff.set_shader_parameter("fade", v), 0.0, 1.0, 0.34)
+		tw2.tween_callback(t.queue_free)
+		# an ember every other puff
+		if randi() % 2 == 0:
+			var em := MeshInstance3D.new()
+			var es := SphereMesh.new()
+			es.radius = 0.045
+			es.height = 0.09
+			em.mesh = es
+			em.material_override = SpellLook.glow(Color(1.0, 0.80, 0.40, 0.95), 3.0)
+			em.position = t.position + Vector3(randf_range(-0.1, 0.1), randf_range(-0.05, 0.2), 0)
+			add_child(em)
+			var etw := create_tween()
+			etw.tween_property(em, "position", em.position + Vector3(randf_range(-0.3, 0.3), randf_range(0.3, 0.7), 0), 0.45)
+			etw.parallel().tween_property(em, "scale", Vector3(0.1, 0.1, 0.1), 0.45)
+			etw.tween_callback(em.queue_free))
 	var tw := create_tween()
 	tw.tween_property(orb, "position", to, 0.45)
 	await tw.finished
 	trail.queue_free()
 	_burst(to, col)
+	_flame_tongues(Vector3(to.x, 0.02, to.z), col)
 	_damage_boss(26.0, col)
 	orb.queue_free()
+
+func _flame_tongues(at: Vector3, col: Color) -> void:
+	# a short plume of dark smoke with embers climbing out of it: reads as fire
+	# without the flat additive slabs a cone gives at this camera angle
+	var smoke := SpellLook.smoke(Color(0.10, 0.04, 0.03), Color(1.0, 0.62, 0.22), 0.55, 0.65)
+	for i in 3:
+		var ang := TAU * float(i) / 3.0 + randf_range(-0.3, 0.3)
+		var base := at + Vector3(cos(ang) * 0.25, 0.0, sin(ang) * 0.25)
+		var h := randf_range(1.1, 1.7)
+		var pts: Array = []
+		for k in 4:
+			var t := float(k) / 3.0
+			pts.append(base + Vector3(sin(t * 2.0 + float(i)) * 0.30, h * t, cos(t * 1.7 + float(i)) * 0.30))
+		var root := Node3D.new()
+		add_child(root)
+		SpellLook.tube(root, pts, 0.26, 0.10, smoke)
+		root.scale = Vector3(1.0, 0.05, 1.0)
+		var tw := create_tween()
+		tw.tween_property(root, "scale:y", 1.0, 0.20).set_delay(0.03 * float(i)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.45)
+		tw.tween_property(root, "scale:y", 0.10, 0.35)
+		tw.tween_callback(root.queue_free)
+	# embers: small, bright, rising and fading
+	var ember := SpellLook.glow(Color(1.0, 0.62, 0.22, 0.9), 1.6)
+	for i in 16:
+		var em := MeshInstance3D.new()
+		var es := SphereMesh.new()
+		es.radius = randf_range(0.035, 0.075)
+		es.height = es.radius * 2.0
+		em.mesh = es
+		em.material_override = ember
+		var a2 := randf_range(0.0, TAU)
+		var r2 := randf_range(0.05, 0.85)
+		em.position = at + Vector3(cos(a2) * r2, randf_range(0.05, 0.35), sin(a2) * r2)
+		add_child(em)
+		var etw := create_tween()
+		etw.tween_property(em, "position", em.position + Vector3(randf_range(-0.35, 0.35), randf_range(0.9, 2.0), randf_range(-0.35, 0.35)), randf_range(0.45, 0.9)).set_delay(randf_range(0.0, 0.25))
+		etw.parallel().tween_property(em, "scale", Vector3(0.15, 0.15, 0.15), 0.9)
+		etw.tween_callback(em.queue_free)
 
 func _burst(at: Vector3, col: Color) -> void:
 	var p := CPUParticles3D.new()
@@ -1207,6 +1260,9 @@ func _burst(at: Vector3, col: Color) -> void:
 	p.queue_free()
 
 func _cone(from: Vector3, col: Color) -> void:
+	# cold mist out of the hand, then shards of ice bursting up around the feet
+	var target: Vector3 = boss.position if boss else from + Vector3(0, 0, -3.2)
+	var ground := Vector3(target.x, 0.02, target.z)
 	var p := CPUParticles3D.new()
 	p.amount = 40
 	p.lifetime = 0.7
@@ -1221,17 +1277,28 @@ func _cone(from: Vector3, col: Color) -> void:
 	p.scale_amount_max = 0.2
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.1, 0.1, 0.5)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 4.0
-	mesh.material = mat
+	mesh.material = SpellLook.smoke(Color(0.42, 0.60, 0.78), Color(0.95, 0.99, 1.0), 0.85, 0.3)
 	p.mesh = mesh
 	p.position = from + Vector3(0, 0, -0.3)
 	add_child(p)
 	p.emitting = true
-	_frost_patch(boss.position if boss else from + Vector3(0, 0, -3.2), col)
+	_frost_patch(target, col)
+	var ice := SpellLook.smoke(Color(0.40, 0.58, 0.76), Color(0.95, 0.99, 1.0), 0.92, 0.15)
+	for i in 8:
+		var ang := TAU * float(i) / 8.0 + randf_range(-0.22, 0.22)
+		var rad := randf_range(0.35, 1.35)
+		var base := ground + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		var h := randf_range(0.7, 1.8)
+		var tip := base + Vector3(cos(ang) * 0.28, h, sin(ang) * 0.28)
+		var root := Node3D.new()
+		add_child(root)
+		SpellLook.tube(root, [base, tip], 0.13, 0.005, ice)
+		root.scale = Vector3(1.0, 0.02, 1.0)
+		var tw := create_tween()
+		tw.tween_property(root, "scale:y", 1.0, 0.16).set_delay(0.022 * float(i)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.6)
+		tw.tween_property(root, "scale:y", 0.02, 0.30)
+		tw.tween_callback(root.queue_free)
 	await get_tree().create_timer(1.0).timeout
 	p.queue_free()
 
@@ -1376,14 +1443,15 @@ func _ice_shards(at: Vector3, col: Color) -> void:
 func _shadow_tendrils(at: Vector3, col: Color) -> void:
 	# arms of smoke crawl out of the sand and hold the enemy: dark through the
 	# middle so they read on pale sand, with the game's gold catching the edge
-	var smoke := SpellLook.smoke(Color(0.04, 0.02, 0.09), Color(1.0, 0.84, 0.40), 0.92, 0.55)
-	var pool_mat := SpellLook.smoke(Color(0.02, 0.01, 0.05), Color(0.90, 0.72, 0.30), 0.62, 0.25)
+	var smoke := SpellLook.smoke(Color(0.03, 0.015, 0.07), Color(0.86, 0.66, 0.30), 0.90, 0.80)
+	smoke.set_shader_parameter("rim_power", 1.05)
+	var pool_mat := SpellLook.smoke(Color(0.015, 0.005, 0.04), Color(0.95, 0.76, 0.32), 0.88, 0.30)
 	# `at` is the enemy's chest; the arms have to come out of the sand under it
 	var ground := Vector3(at.x, 0.02, at.z)
 	var pool := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
-	pm.top_radius = 1.15
-	pm.bottom_radius = 1.30
+	pm.top_radius = 1.42
+	pm.bottom_radius = 1.60
 	pm.height = 0.02
 	pm.radial_segments = 32
 	pool.mesh = pm
@@ -1395,8 +1463,8 @@ func _shadow_tendrils(at: Vector3, col: Color) -> void:
 	ptw.tween_interval(0.85)
 	ptw.tween_method(func(v): pool_mat.set_shader_parameter("fade", v), 0.0, 1.0, 0.4)
 	ptw.tween_callback(pool.queue_free)
-	for i in 11:
-		var ang := TAU * float(i) / 11.0 + randf_range(-0.14, 0.14)
+	for i in 9:
+		var ang := TAU * float(i) / 9.0 + randf_range(-0.14, 0.14)
 		var rad := randf_range(0.55, 1.35)
 		var base := ground + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
 		var h := at.y + randf_range(0.55, 1.25)
@@ -1413,7 +1481,7 @@ func _shadow_tendrils(at: Vector3, col: Color) -> void:
 			pts.append(pt)
 		var root := Node3D.new()
 		add_child(root)
-		SpellLook.tube(root, pts, 0.17, 0.03, smoke)
+		SpellLook.tube(root, pts, 0.34, 0.05, smoke)
 		root.scale = Vector3(1.0, 0.05, 1.0)
 		var tw := create_tween()
 		tw.tween_property(root, "scale:y", 1.0, 0.22).set_delay(0.035 * float(i)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1449,21 +1517,15 @@ func _silence_dome(at: Vector3, col: Color) -> void:
 	sm.radial_segments = 20
 	sm.rings = 8
 	dome.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.14, 0.14, 0.19, 0.34)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 0.55
+	var mat := SpellLook.smoke(Color(0.02, 0.03, 0.06), Color(0.70, 0.78, 0.92), 0.88, 0.55)
+	mat.set_shader_parameter("rim_power", 3.2)
 	dome.material_override = mat
 	dome.position = at
-	dome.scale = Vector3(1.25, 1.25, 1.25)
+	dome.scale = Vector3(1.02, 1.02, 1.02)
 	add_child(dome)
 	var tw := create_tween()
 	tw.tween_property(dome, "scale", Vector3(0.10, 0.10, 0.10), 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.55)
+	tw.parallel().tween_method(func(v): mat.set_shader_parameter("fade", v), 0.0, 1.0, 0.55)
 	tw.tween_callback(dome.queue_free)
 	# three quiet rings collapsing inward
 	for k in 3:
@@ -1492,21 +1554,15 @@ func _silence_dome(at: Vector3, col: Color) -> void:
 
 func _song_notes(from: Vector3, at: Vector3, col: Color) -> void:
 	# note glyphs spiral from the caster into the enemy, then burst into rings
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 4.0
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	# small bright notes: light in the air, not pink tiles
+	var mat := SpellLook.glow(Color(1.0, 0.70, 0.88), 2.6)
 	for i in 12:
 		var n := MeshInstance3D.new()
 		var qm := SphereMesh.new()
-		qm.radius = 0.10
-		qm.height = 0.24
-		qm.radial_segments = 4
-		qm.rings = 2
+		qm.radius = 0.055
+		qm.height = 0.13
+		qm.radial_segments = 8
+		qm.rings = 3
 		n.mesh = qm
 		n.material_override = mat
 		add_child(n)
@@ -1519,7 +1575,7 @@ func _song_notes(from: Vector3, at: Vector3, col: Color) -> void:
 		tw.tween_callback(n.queue_free)
 		var st := create_tween()
 		st.tween_interval(0.035 * float(i) + 0.5)
-		st.tween_property(n, "scale", Vector3(1.9, 1.9, 1.9), 0.18)
+		st.tween_property(n, "scale", Vector3(1.25, 1.25, 1.25), 0.18)
 	for k in 3:
 		var rr := MeshInstance3D.new()
 		var tm := TorusMesh.new()
@@ -1542,6 +1598,26 @@ func _song_notes(from: Vector3, at: Vector3, col: Color) -> void:
 		rtw.tween_property(rr, "scale", Vector3(5.0, 5.0, 5.0), 0.45)
 		rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.45)
 		rtw.tween_callback(rr.queue_free)
+	# a ribbon of smoke winds from the singing book to the enemy, so the spell
+	# has a body in the air and not just notes
+	var ribbon := SpellLook.smoke(Color(0.05, 0.01, 0.04), Color(1.0, 0.58, 0.80), 0.88, 0.42)
+	var rpts: Array = []
+	var steps := 22
+	var start := from.lerp(at, 0.07) + Vector3(0, 0.30, 0)
+	for k in steps + 1:
+		var t := float(k) / float(steps)
+		var c := start.lerp(at, t)
+		var ang := t * TAU * 2.2
+		var rad := 0.55 * sin(t * PI) + 0.16
+		c += Vector3(cos(ang) * rad, 0.50 + sin(t * PI) * 0.70 + sin(ang) * rad * 0.5, sin(ang) * rad)
+		rpts.append(c)
+	var rib := Node3D.new()
+	add_child(rib)
+	SpellLook.tube(rib, rpts, 0.11, 0.03, ribbon)
+	var rtw2 := create_tween()
+	rtw2.tween_property(rib, "scale", Vector3(1.10, 1.10, 1.10), 0.55)
+	rtw2.tween_property(rib, "scale", Vector3(0.04, 0.04, 0.04), 0.30)
+	rtw2.tween_callback(rib.queue_free)
 
 func _clock_freeze(at: Vector3, col: Color) -> void:
 	# a clock face hangs over the enemy; the hands spin and its time stops
@@ -1555,12 +1631,7 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	cm.height = 0.05
 	cm.radial_segments = 32
 	face.mesh = cm
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(0.10, 0.09, 0.07, 0.85)
-	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fmat.emission_enabled = true
-	fmat.emission = col
-	fmat.emission_energy_multiplier = 0.8
+	var fmat := SpellLook.smoke(Color(0.07, 0.045, 0.015), Color(0.95, 0.80, 0.34), 0.94, 0.18)
 	face.material_override = fmat
 	face.rotation_degrees = Vector3(90, 0, 0)
 	root.add_child(face)
@@ -1577,6 +1648,18 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	rimat.emission_energy_multiplier = 3.0
 	rimat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rim.material_override = rimat
+	# a low haze of smoke around the face so it sits in the same world as the rest
+	var aura := MeshInstance3D.new()
+	var am := CylinderMesh.new()
+	am.top_radius = 1.05
+	am.bottom_radius = 1.05
+	am.height = 0.02
+	am.radial_segments = 28
+	aura.mesh = am
+	aura.material_override = SpellLook.smoke(Color(0.05, 0.03, 0.01), Color(0.95, 0.80, 0.35), 0.55, 0.40)
+	aura.rotation_degrees = Vector3(90, 0, 0)
+	aura.position = Vector3(0, 0, -0.08)
+	root.add_child(aura)
 	rim.rotation_degrees = Vector3(90, 0, 0)
 	root.add_child(rim)
 	for k in 12:
@@ -1608,7 +1691,7 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 	spin.tween_property(pivot, "rotation_degrees:z", -1080.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var fade := create_tween()
 	fade.tween_interval(1.1)
-	fade.tween_property(fmat, "albedo_color:a", 0.0, 0.5)
+	fade.tween_method(func(v): fmat.set_shader_parameter("fade", v), 0.0, 1.0, 0.5)
 	fade.parallel().tween_property(rimat, "albedo_color:a", 0.0, 0.5)
 	fade.parallel().tween_property(root, "scale", Vector3(0.2, 0.2, 0.2), 0.5)
 	fade.tween_callback(root.queue_free)
@@ -1641,14 +1724,8 @@ func _clock_freeze(at: Vector3, col: Color) -> void:
 func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 	# a small gate at the casting hand and a second one at the guardian, with the
 	# beam running between them and on through the guardian's body
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.75)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 3.5
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := SpellLook.smoke(Color(0.005, 0.05, 0.055), Color(0.42, 1.0, 0.92), 0.92, 0.40)
+	var core := SpellLook.glow(Color(0.55, 1.0, 0.95), 3.0)
 	var p0 := from + Vector3(0.50, -0.05, -0.60)
 	var p1 := at + Vector3(0.0, 0.55, 0.85)
 	var dir := (p1 - p0).normalized()
@@ -1673,12 +1750,19 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 		tw.tween_interval(0.55)
 		tw.tween_property(g, "scale", Vector3(0.05, 0.05, 0.05), 0.25)
 		tw.tween_callback(g.queue_free)
+	var sheath := Node3D.new()
+	add_child(sheath)
+	SpellLook.tube(sheath, [p0, p0.lerp(p1, 0.5) + Vector3(0, 0.06, 0), p1], 0.12, 0.07, mat)
+	var stw := create_tween()
+	stw.tween_interval(0.55)
+	stw.tween_property(sheath, "scale", Vector3(0.02, 0.02, 0.02), 0.25)
+	stw.tween_callback(sheath.queue_free)
 	var pieces: Array = []
 	for i in 8:
 		var q0 := p0.lerp(p1, float(i) / 8.0)
 		var q1 := p0.lerp(p1, float(i + 1) / 8.0)
 		q1 += Vector3(randf_range(-0.12, 0.12), randf_range(-0.12, 0.12), randf_range(-0.12, 0.12))
-		var m := _seg(q0, q1, 0.085, mat)
+		var m := _seg(q0, q1, 0.085, core)
 		m.visible = false
 		pieces.append(m)
 	var seq := create_tween()
@@ -1690,7 +1774,7 @@ func _aether_gate(from: Vector3, at: Vector3, col: Color) -> void:
 		for m in pieces:
 			m.queue_free())
 	# the beam carries on past the second gate into the guardian
-	var through := _seg(p1, at + Vector3(0, 0.95, -0.30), 0.10, mat)
+	var through := _seg(p1, at + Vector3(0, 0.95, -0.30), 0.10, core)
 	through.visible = false
 	var ttw := create_tween()
 	ttw.tween_interval(0.40)
@@ -1718,14 +1802,16 @@ func _seg(a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
 	return m
 
 func _bolt(at: Vector3, col: Color) -> void:
+	# a white-gold core inside a dark halo: the strike reads against a pale sky
+	# and against the sand, and it belongs to the same gold language as the UI
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.78, 1.0)
+	mat.albedo_color = Color(1.0, 0.96, 0.82, 0.95)
 	mat.emission_enabled = true
-	mat.emission = Color(0.45, 0.70, 1.0)
+	mat.emission = col
 	mat.emission_energy_multiplier = 9.0
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color.a = 0.95
+	var halo := SpellLook.smoke(Color(0.07, 0.05, 0.12), col, 0.85, 0.45)
 
 	var pieces: Array = []
 	var top := at + Vector3(0, 12.5, 0)
@@ -1748,7 +1834,8 @@ func _bolt(at: Vector3, col: Color) -> void:
 	for i in range(pts.size() - 1):
 		var r0 := 0.21 * (1.0 - 0.40 * float(i) / n)
 		pieces.append(_seg(pts[i], pts[i + 1], r0, mat))
-		pieces.append(_seg(pts[i], pts[i + 1], r0 * 2.3, glow))
+		pieces.append(_seg(pts[i], pts[i + 1], r0 * 3.4, halo))
+		pieces.append(_seg(pts[i], pts[i + 1], r0 * 1.9, glow))
 	# two forks peeling off the main bolt
 	for k in range(2):
 		var start_idx := 2 + k * 3
@@ -1760,7 +1847,7 @@ func _bolt(at: Vector3, col: Color) -> void:
 			bp.append(p2)
 		for j in range(bp.size() - 1):
 			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * (1.0 - 0.50 * float(j) / 4.0), mat))
-			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * 2.2 * (1.0 - 0.50 * float(j) / 4.0), glow))
+			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * 3.2 * (1.0 - 0.50 * float(j) / 4.0), halo))
 	# impact light + spark burst
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.75, 0.85, 1.0)
@@ -1769,7 +1856,13 @@ func _bolt(at: Vector3, col: Color) -> void:
 	light.position = at + Vector3(0, 1.0, 0)
 	add_child(light)
 	_burst(at, col)
-	_screen_flash(col)
+	var ring_mat := SpellLook.smoke(Color(0.06, 0.04, 0.10), col, 0.9, 0.2)
+	var ring := SpellLook.ground_ring(self, Vector3(at.x, 0.02, at.z), 0.9, 1.05, ring_mat)
+	var rtw2 := create_tween()
+	rtw2.tween_property(ring, "scale", Vector3(2.6, 1.0, 2.6), 0.40)
+	rtw2.tween_method(func(v): ring_mat.set_shader_parameter("fade", v), 0.0, 1.0, 0.25)
+	rtw2.tween_callback(ring.queue_free)
+	_screen_flash(Color(0.85, 0.72, 0.35))
 	shake = 0.3
 	var tw := create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.30)
