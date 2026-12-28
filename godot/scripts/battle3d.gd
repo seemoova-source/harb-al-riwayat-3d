@@ -776,6 +776,24 @@ func _build_hud() -> void:
 	l1.text = "البطل"
 	l1.position = Vector2(40, 2)
 	hud.add_child(l1)
+	if chapter_num > 0:
+		# a chapter fight chains from one chapter to the next, so the HUD has to
+		# say which one he is in
+		var chl := Label.new()
+		chl.text = "الفصل %d من %d" % [chapter_num, chapter_total]
+		chl.add_theme_font_size_override("font_size", 20)
+		chl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
+		chl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		chl.add_theme_constant_override("outline_size", 6)
+		chl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		chl.text_direction = Control.TEXT_DIRECTION_RTL
+		chl.anchor_left = 0.5
+		chl.anchor_right = 0.5
+		chl.offset_left = -140.0
+		chl.offset_right = 140.0
+		chl.offset_top = 4.0
+		chl.offset_bottom = 34.0
+		hud.add_child(chl)
 	flash = ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.0)
 	flash.anchor_right = 1.0
