@@ -221,6 +221,14 @@ func show_shelf() -> void:
 		var lnid: String = str(last_play["nid"])
 		var lch: int = int(last_play["ch"])
 		var lnv := NovelData.get_novel(lnid)
+		# «كمّل» means the next chapter he has not cleared, not the one he just
+		# beat — after a win the button used to offer the same chapter again
+		if lnv.size() > 0:
+			var total := int(lnv["count"])
+			while lch <= total and is_cleared(lnid, lch):
+				lch += 1
+			if lch > total:
+				lch = total
 		if lnv.size() > 0 and (lch == 1 or is_cleared(lnid, lch - 1) or is_cleared(lnid, lch)):
 			var lb := _button("كمّل: %s — الفصل %d" % [lnv["title"], lch], Rect2(30, 20, 330, 52), 19)
 			lb.pressed.connect(func(): start_battle(lnid, lch))
