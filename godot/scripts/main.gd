@@ -209,8 +209,9 @@ func show_shelf() -> void:
 	var done := 0
 	for k in cleared.keys():
 		done += cleared[k].size()
-	screens.add_child(_label("أُنهي %d فصل  ·  ذهب %d" % [done, gold], 22, MUTED, Rect2(0, 566, _vw(), 30)))
-	screens.add_child(_label("اسحب الرف يمينًا وشمالًا", 18, Color(0.6, 0.56, 0.66), Rect2(0, 596, _vw(), 26)))
+	# the shelf is 576 px tall: this line used to sit at y=566 and was never
+	# seen. It now sits under the top-left button, clear of the title
+	screens.add_child(_label("أُنهي %d فصل  ·  ذهب %d" % [done, gold], 18, MUTED, Rect2(26, 92, 310, 30)))
 	if last_play.has("nid") and last_play.has("ch"):
 		var lnid: String = str(last_play["nid"])
 		var lch: int = int(last_play["ch"])
@@ -223,6 +224,12 @@ func show_shelf() -> void:
 	var about := _button("عن اللعبة", Rect2(_vw() - 170, 20, 140, 52), 20)
 	about.pressed.connect(show_about)
 	screens.add_child(about)
+
+	# the app opens on the 3D arena, but from the shelf there was no way back
+	# to it except restarting, so it gets its own door here
+	var arena := _button("معركة 3D", Rect2(_vw() - 330, 20, 140, 52), 20)
+	arena.pressed.connect(func(): get_tree().change_scene_to_file("res://Battle3D.tscn"))
+	screens.add_child(arena)
 
 
 func _novel_card(nv: Dictionary) -> Control:
@@ -304,7 +311,7 @@ func show_about() -> void:
 		b.pressed.connect(func(): OS.shell_open(url))
 		grid.add_child(b)
 
-	screens.add_child(_label("الإصدار %s · مبني بمحرك Godot" % GAME_VERSION, 18, Color(0.55, 0.5, 0.6), Rect2(0, 640, _vw(), 26)))
+	screens.add_child(_label("الإصدار %s · مبني بمحرك Godot" % GAME_VERSION, 18, Color(0.55, 0.5, 0.6), Rect2(0, 510, _vw(), 26), HORIZONTAL_ALIGNMENT_CENTER))
 	screens.add_child(_label("كل الحقوق لرواياتها محفوظة لحمدي خالد", 18, Color(0.55, 0.5, 0.6), Rect2(0, 664, _vw(), 26)))
 
 	var back := _button("رجوع", Rect2(30, 30, 130, 52), 22)

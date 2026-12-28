@@ -55,6 +55,8 @@ static func _environment(root: Node3D) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = false
 	sun.directional_shadow_max_distance = 48.0
+	# the shadow atlas is halved in project.godot: at 48 m the shadows read the
+	# same on a phone screen and the pass costs a quarter of the fill rate
 	root.add_child(sun)
 
 	var fill := DirectionalLight3D.new()
