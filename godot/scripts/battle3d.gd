@@ -304,6 +304,10 @@ func _ready() -> void:
 	_build_hud()
 	if (story_test or not _story_seen()) and not demo and not win_test and not lose_test and not photo_mode:
 		_show_story()
+	elif not demo and not win_test and not lose_test and not photo_mode and not showcase:
+		# no card this time, but the boss still opens the fight
+		await get_tree().create_timer(0.6).timeout
+		_boss_roar()
 	if timing:
 		print("TIMING scene_ready=", Time.get_ticks_msec() - t_start_ms, "ms")
 	if showcase:
@@ -1740,7 +1744,16 @@ func _damage_boss(amount: float, col: Color) -> void:
 	if boss_hp <= 0.0:
 		_boss_down()
 
+func _boss_roar() -> void:
+	# the boss announces the fight, a little deeper in every stage
+	if boss == null:
+		return
+	_sfx("res://assets/audio/roar.wav", boss.global_position + Vector3(0, 1.6, 0), -5.0, 0.96 - 0.08 * float(stage - 1))
+
 func _boss_down() -> void:
+	# the crack and the rumble of the body coming down run under the stagger
+	if boss != null:
+		_sfx("res://assets/audio/boss_fall.wav", boss.global_position + Vector3(0, 1.0, 0), -3.0)
 	_boss_play("Death01")
 	if boss_ap != null:
 		await boss_ap.animation_finished
@@ -1776,6 +1789,11 @@ func _hero_down() -> void:
 	battle_over = true
 	_hide_play_ui()
 	_clear_dmg_numbers()
+	var sting := AudioStreamPlayer.new()
+	sting.stream = load("res://assets/audio/defeat.wav")
+	sting.volume_db = -4.0
+	add_child(sting)
+	sting.play()
 	if mus != null:
 		var fade := create_tween()
 		fade.tween_property(mus, "volume_db", -34.0, 1.2)
@@ -1863,6 +1881,7 @@ func _show_story() -> void:
 		tw.parallel().tween_property(sub, "modulate:a", 0.0, 0.35)
 		tw.parallel().tween_property(start, "modulate:a", 0.0, 0.35)
 		await get_tree().create_timer(0.36).timeout
+		_boss_roar()
 		layer.queue_free()
 	start.pressed.connect(begin)
 	bg.gui_input.connect(func(ev):
