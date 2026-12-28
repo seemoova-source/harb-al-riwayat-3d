@@ -21,7 +21,7 @@ const LINKS := [
 	{"name": "ميديافاير (كل الملفات)", "url": "https://www.mediafire.com/folder/16blvi5iysxqm"},
 ]
 
-const GAME_VERSION := "0.9.10"
+const GAME_VERSION := "0.9.12"
 
 # novels whose world already exists in the 3D arena; their first chapter opens
 # there instead of in the 2D battle. The rest keep the 2D battle until the 3D
