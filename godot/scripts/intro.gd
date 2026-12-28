@@ -6,6 +6,11 @@ extends Node3D
 
 const TOTAL := 9.0
 const BATTLE := "res://Battle3D.tscn"
+const SHELF := "res://Main.tscn"
+# where the intro drops the player. false = straight into the arena (the way it
+# has always opened); true = onto the novel shelf, with the arena one tap away.
+# Flip this one line when Hamdy decides which front door the game should have.
+const OPEN_ON_SHELF := false
 const SEEN_PATH := "user://intro_seen.cfg"
 
 var t := 0.0
@@ -54,7 +59,7 @@ func _go_battle() -> void:
 		get_tree().quit()
 		return
 	_mark_seen()
-	get_tree().change_scene_to_file(BATTLE)
+	get_tree().change_scene_to_file(SHELF if OPEN_ON_SHELF else BATTLE)
 
 func _play(path: String, at: float) -> void:
 	var st: AudioStream = load(path)

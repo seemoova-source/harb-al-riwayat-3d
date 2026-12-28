@@ -1019,6 +1019,15 @@ func _face_boss() -> void:
 		return
 	hero.rotation.y = atan2(d.x, d.z)
 
+func _hit_stop(seconds := 0.06, slow := 0.08) -> void:
+	# a few frames of almost-stopped time on impact; ignore_time_scale keeps the
+	# timer honest while the world is slowed
+	if Engine.time_scale < 1.0:
+		return
+	Engine.time_scale = slow
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	Engine.time_scale = 1.0
+
 func _attack() -> void:
 	if battle_over:
 		return
@@ -1030,6 +1039,11 @@ func _attack() -> void:
 	_play("Sword_Attack")
 	await get_tree().create_timer(0.45).timeout
 	_damage_boss(14.0, Color(1, 1, 1))
+	# the blade lands: a few frames of near-freeze and a spark, so the hit has
+	# weight instead of reading as a number going down
+	_hit_stop()
+	if boss != null and boss_hp > 0.0:
+		_burst(boss.position + Vector3(0.0, 1.5, 0.0), Color(1.0, 0.92, 0.66))
 	await get_tree().create_timer(0.9).timeout
 	if state == "attack":
 		state = "idle"
@@ -2215,6 +2229,9 @@ func _save_now() -> void:
 func _notification(what: int) -> void:
 	# last chance to land the save if the write failed at victory and the
 	# player leaves the app before anything else retries it
+	if what == NOTIFICATION_PREDELETE or what == NOTIFICATION_EXIT_TREE:
+		# a hit stop must never outlive the scene it belongs to
+		Engine.time_scale = 1.0
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if not save_ok and not pending_save.is_empty():
 			_save_now()
