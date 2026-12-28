@@ -30,7 +30,7 @@ const STAGES := {
 		"boss_dir": "res://assets/sprites/boss_mamlaka/",
 		"boss_prefix": "bm",
 		"boss_h": 3.4,
-		"boss": "زعيم المرحلة",
+		"boss": "حارس العقارب",
 		"boss_hp": 300.0,
 		"boss_dmg": 11.0,
 		"sky_top": Color(0.10, 0.22, 0.26),
@@ -52,7 +52,7 @@ const STAGES := {
 		# the ash world sits lower so the drum rumble never covers a hit
 		"amb_db": -22.0,
 		"music_db": -15.0,
-		"boss": "زعيم المرحلة",
+		"boss": "ملك الرماد",
 		"sky_top": Color(0.15, 0.05, 0.09),
 		"sky_horizon": Color(0.60, 0.20, 0.14),
 		"ground": Color(0.10, 0.06, 0.06),
@@ -118,6 +118,9 @@ const ENEMY_TYPES := [
 ]
 
 const WALK_SPEED := 1.8  # metres per second, the same on keys and on touch
+# the spell caption reads in one colour: pale spells (frost, silence) were
+# washing out over bright sand, and this is the only place a spell is named
+const CAPTION_COLOR := Color(1.0, 0.88, 0.52)
 
 const ENEMY_SPRITES := {
 	"crawler": {"sprite_dir": "res://assets/sprites/enemies/crawler/", "sprite_prefix": "cr",
@@ -883,11 +886,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			pad.vec = pad_vec
 			pad.queue_redraw()
 
-func _show_caption(spell_name: String, novel: String, col: Color) -> void:
+func _show_caption(spell_name: String, novel: String, _col: Color) -> void:
 	if caption == null:
 		return
 	caption.text = spell_name + "   —   " + novel
-	caption.modulate = Color(col.r, col.g, col.b, 1.0)
+	caption.modulate = Color(CAPTION_COLOR.r, CAPTION_COLOR.g, CAPTION_COLOR.b, 1.0)
 	var tw := create_tween()
 	tw.tween_interval(1.7)
 	tw.tween_property(caption, "modulate:a", 0.0, 0.5)
