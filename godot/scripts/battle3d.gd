@@ -1095,6 +1095,7 @@ func _spawn_spell(s: Dictionary) -> void:
 			_sfx("res://assets/audio/spell_frost2.wav", from, 0.0, 0.88)
 			_cone(from, col)
 			_ice_shards(to, col)
+			_frost_cracks(to, col)
 			boss_slow = 3.0
 			_damage_boss(float(s["dmg"]), col)
 		"bolt":
@@ -1145,8 +1146,8 @@ func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label
 	orb.add_child(core)
 	var light := OmniLight3D.new()
 	light.light_color = col
-	light.light_energy = 4.0
-	light.omni_range = 7.0
+	light.light_energy = 1.4
+	light.omni_range = 2.8
 	orb.add_child(light)
 	orb.position = from
 	# trail: small orbs dropped behind the fireball
@@ -1186,10 +1187,87 @@ func _projectile(from: Vector3, to: Vector3, col: Color, dmg_scale: float, label
 	tw.tween_property(orb, "position", to, 0.45)
 	await tw.finished
 	trail.queue_free()
-	_burst(to, col)
-	_flame_tongues(Vector3(to.x, 0.02, to.z), col)
+	_fire_column(to, col)
 	_damage_boss(26.0, col)
 	orb.queue_free()
+
+func _frost_cracks(at: Vector3, col: Color) -> void:
+	# cracks of ice spreading in the sand around the enemy so the frost holds
+	# the ground it landed on instead of only hanging in the air
+	var ground := Vector3(at.x, 0.03, at.z)
+	var ice := SpellLook.smoke(Color(0.05, 0.10, 0.16), Color(0.62, 0.88, 1.0), 0.85, 0.35)
+	var seam := SpellLook.glow(Color(0.72, 0.92, 1.0, 0.55), 1.6)
+	for i in 7:
+		var ang := TAU * float(i) / 7.0 + randf_range(-0.25, 0.25)
+		var holder := Node3D.new()
+		add_child(holder)
+		var pts: Array = [ground]
+		var rad := 0.35
+		for k in 3:
+			rad += randf_range(0.55, 0.85)
+			var p := ground + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+			p += Vector3(randf_range(-0.18, 0.18), 0.0, randf_range(-0.18, 0.18))
+			pts.append(p)
+		SpellLook.tube(holder, pts, 0.075, 0.02, ice)
+		SpellLook.tube(holder, pts, 0.030, 0.008, seam)
+		var tw := create_tween()
+		tw.tween_property(holder, "scale", Vector3(1.10, 1.0, 1.10), 0.25)
+		tw.tween_interval(0.55)
+		tw.tween_property(holder, "scale", Vector3(1.0, 0.02, 1.0), 0.45)
+		tw.tween_callback(holder.queue_free)
+
+func _fire_column(at: Vector3, col: Color) -> void:
+	# the flame belongs to the enemy: a hot core on the body, plumes climbing
+	# around it, embers, and only a faint warm patch on the sand underneath
+	var ground := Vector3(at.x, 0.02, at.z)
+	var smoke := SpellLook.smoke(Color(0.09, 0.035, 0.02), Color(1.0, 0.60, 0.20), 0.62, 0.72)
+	var ball := MeshInstance3D.new()
+	var bs := SphereMesh.new()
+	bs.radius = 0.55
+	bs.height = 1.10
+	ball.mesh = bs
+	ball.material_override = SpellLook.glow(Color(1.0, 0.62, 0.20, 0.85), 3.2)
+	ball.position = at
+	add_child(ball)
+	var btw := create_tween()
+	btw.tween_property(ball, "scale", Vector3(1.30, 1.30, 1.30), 0.10)
+	btw.tween_property(ball, "scale", Vector3(0.04, 0.04, 0.04), 0.45)
+	btw.tween_callback(ball.queue_free)
+	for i in 6:
+		var ang := TAU * float(i) / 6.0 + randf_range(-0.22, 0.22)
+		var rad := randf_range(0.22, 0.62)
+		var base := ground + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		var top := at + Vector3(cos(ang) * rad * 0.35, randf_range(0.65, 1.45), sin(ang) * rad * 0.35)
+		var mid := base.lerp(top, 0.55) + Vector3(randf_range(-0.1, 0.1), 0.1, randf_range(-0.1, 0.1))
+		var holder := Node3D.new()
+		add_child(holder)
+		SpellLook.tube(holder, [base, mid, top], 0.34, 0.10, smoke)
+		var htw := create_tween()
+		htw.tween_property(holder, "position:y", randf_range(0.5, 1.1), 0.55).set_delay(0.02 * float(i))
+		htw.parallel().tween_property(holder, "scale", Vector3(0.25, 0.25, 0.25), 0.55)
+		htw.tween_callback(holder.queue_free)
+	var ember := SpellLook.glow(Color(1.0, 0.78, 0.36, 0.95), 3.0)
+	for i in 16:
+		var em := MeshInstance3D.new()
+		var es := SphereMesh.new()
+		es.radius = 0.045
+		es.height = 0.09
+		em.mesh = es
+		em.material_override = ember
+		var ea := randf_range(0.0, TAU)
+		var er := randf_range(0.1, 0.6)
+		em.position = ground + Vector3(cos(ea) * er, randf_range(0.1, 1.4), sin(ea) * er)
+		add_child(em)
+		var etw := create_tween()
+		etw.tween_property(em, "position", em.position + Vector3(randf_range(-0.2, 0.2), randf_range(0.6, 1.6), randf_range(-0.2, 0.2)), randf_range(0.5, 0.9))
+		etw.parallel().tween_property(em, "scale", Vector3(0.1, 0.1, 0.1), 0.8)
+		etw.tween_callback(em.queue_free)
+	var patch_mat := SpellLook.smoke(Color(0.10, 0.04, 0.02), Color(1.0, 0.58, 0.20), 0.26, 0.30)
+	var patch := SpellLook.ground_ring(self, ground, 0.45, 0.85, patch_mat)
+	var ptw := create_tween()
+	ptw.tween_property(patch, "scale", Vector3(1.6, 1.0, 1.6), 0.35)
+	ptw.tween_method(func(v): patch_mat.set_shader_parameter("fade", v), 0.0, 1.0, 0.55)
+	ptw.tween_callback(patch.queue_free)
 
 func _flame_tongues(at: Vector3, col: Color) -> void:
 	# a short plume of dark smoke with embers climbing out of it: reads as fire
@@ -1816,12 +1894,16 @@ func _bolt(at: Vector3, col: Color) -> void:
 	var pieces: Array = []
 	var top := at + Vector3(0, 12.5, 0)
 	var pts: Array = [top]
-	var n := 11
+	var n := 16
+	var side := 1.0
 	for i in range(1, n + 1):
 		var t := float(i) / n
 		var p := top.lerp(at, t)
 		if i < n:
-			p += Vector3(randf_range(-1.3, 1.3), randf_range(-0.2, 0.2), randf_range(-1.3, 1.3))
+			# alternate the offset so the bolt reads as a zigzag, not a wobble
+			side = -side
+			var amp := 0.85 * (1.0 - 0.35 * t)
+			p += Vector3(side * randf_range(0.55, 1.0) * amp, randf_range(-0.15, 0.15), randf_range(-0.55, 0.55) * amp)
 		pts.append(p)
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color(0.70, 0.86, 1.0, 0.055)
@@ -1832,10 +1914,10 @@ func _bolt(at: Vector3, col: Color) -> void:
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in range(pts.size() - 1):
-		var r0 := 0.21 * (1.0 - 0.40 * float(i) / n)
+		var r0 := 0.085 * (1.0 - 0.35 * float(i) / n)
 		pieces.append(_seg(pts[i], pts[i + 1], r0, mat))
-		pieces.append(_seg(pts[i], pts[i + 1], r0 * 3.4, halo))
-		pieces.append(_seg(pts[i], pts[i + 1], r0 * 1.9, glow))
+		pieces.append(_seg(pts[i], pts[i + 1], r0 * 2.1, halo))
+		pieces.append(_seg(pts[i], pts[i + 1], r0 * 1.35, glow))
 	# two forks peeling off the main bolt
 	for k in range(2):
 		var start_idx := 2 + k * 3
@@ -1846,15 +1928,28 @@ func _bolt(at: Vector3, col: Color) -> void:
 			var p2: Vector3 = bp[j] + dir * randf_range(1.1, 2.0) + Vector3(randf_range(-0.4, 0.4), -randf_range(0.9, 1.6), randf_range(-0.4, 0.4))
 			bp.append(p2)
 		for j in range(bp.size() - 1):
-			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * (1.0 - 0.50 * float(j) / 4.0), mat))
-			pieces.append(_seg(bp[j], bp[j + 1], 0.105 * 3.2 * (1.0 - 0.50 * float(j) / 4.0), halo))
+			pieces.append(_seg(bp[j], bp[j + 1], 0.045 * (1.0 - 0.50 * float(j) / 4.0), mat))
+			pieces.append(_seg(bp[j], bp[j + 1], 0.045 * 2.4 * (1.0 - 0.50 * float(j) / 4.0), halo))
 	# impact light + spark burst
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.75, 0.85, 1.0)
-	light.light_energy = 12.0
-	light.omni_range = 16.0
+	light.light_energy = 9.0
+	light.omni_range = 12.0
 	light.position = at + Vector3(0, 1.0, 0)
 	add_child(light)
+	# a rounded hot tip where it lands
+	var tip := MeshInstance3D.new()
+	var ts := SphereMesh.new()
+	ts.radius = 0.26
+	ts.height = 0.52
+	tip.mesh = ts
+	tip.material_override = SpellLook.glow(Color(0.92, 0.96, 1.0, 0.95), 4.0)
+	tip.position = at + Vector3(0, 0.9, 0)
+	add_child(tip)
+	var ttw2 := create_tween()
+	ttw2.tween_property(tip, "scale", Vector3(1.6, 1.6, 1.6), 0.06)
+	ttw2.tween_property(tip, "scale", Vector3(0.05, 0.05, 0.05), 0.18)
+	ttw2.tween_callback(tip.queue_free)
 	_burst(at, col)
 	var ring_mat := SpellLook.smoke(Color(0.06, 0.04, 0.10), col, 0.9, 0.2)
 	var ring := SpellLook.ground_ring(self, Vector3(at.x, 0.02, at.z), 0.9, 1.05, ring_mat)
@@ -1862,12 +1957,13 @@ func _bolt(at: Vector3, col: Color) -> void:
 	rtw2.tween_property(ring, "scale", Vector3(2.6, 1.0, 2.6), 0.40)
 	rtw2.tween_method(func(v): ring_mat.set_shader_parameter("fade", v), 0.0, 1.0, 0.25)
 	rtw2.tween_callback(ring.queue_free)
-	_screen_flash(Color(0.85, 0.72, 0.35))
+	_screen_flash(Color(0.85, 0.72, 0.35, 0.35))
 	shake = 0.3
 	var tw := create_tween()
-	tw.tween_property(light, "light_energy", 0.0, 0.30)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.36)
-	tw.parallel().tween_property(glow, "albedo_color:a", 0.0, 0.36)
+	# one instant flash, then it is gone
+	tw.tween_property(light, "light_energy", 0.0, 0.16)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.18)
+	tw.parallel().tween_property(glow, "albedo_color:a", 0.0, 0.18)
 	tw.tween_callback(func():
 		for p3 in pieces:
 			p3.queue_free()
