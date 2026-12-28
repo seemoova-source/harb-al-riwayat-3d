@@ -738,9 +738,17 @@ func _hit_minions(at: Vector3, radius: float, amount: float, col: Color) -> void
 		if m == null or not m.alive():
 			continue
 		if m.global_position.distance_to(at) <= radius:
+			var was_alive: bool = m.alive()
 			m.take_hit(amount, at)
 			_dmg_number(amount, m.global_position + Vector3(0.0, 2.0, 0.0), col)
-			_sfx("res://assets/audio/hit.wav", m.global_position + Vector3(0, 1.0, 0), -2.0)
+			if was_alive and not m.alive():
+				# it went down: dust and a lower thud, so a kill does not sound
+				# like one more hit in a row of them
+				_burst(m.global_position + Vector3(0.0, 0.9, 0.0), col)
+				_sfx("res://assets/audio/hit.wav", m.global_position + Vector3(0, 1.0, 0), -1.0, 0.72)
+			else:
+				# every hit the same pitch reads as a machine gun; nudge it
+				_sfx("res://assets/audio/hit.wav", m.global_position + Vector3(0, 1.0, 0), -2.0, randf_range(0.94, 1.06))
 
 func _build_camera() -> void:
 	cam = Camera3D.new()
@@ -1865,7 +1873,7 @@ func _damage_boss(amount: float, col: Color) -> void:
 	boss_hp_bar.value = boss_hp
 	_dmg_number(amount, boss.position + Vector3(0.0, 2.35, 0.0), col)
 	if boss and boss_hp > 0.0:
-		_sfx("res://assets/audio/hit.wav", boss.position + Vector3(0, 1.2, 0))
+		_sfx("res://assets/audio/hit.wav", boss.position + Vector3(0, 1.2, 0), 0.0, randf_range(0.96, 1.04))
 		_boss_play("Hit_Chest")
 		var tw := create_tween()
 		tw.tween_property(boss, "position", boss.position + Vector3(0, 0.0, 0.35), 0.06)
