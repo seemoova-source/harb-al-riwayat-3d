@@ -466,6 +466,13 @@ func load_save() -> void:
 
 func save_game() -> void:
 	var payload := {"v": SAVE_VERSION, "gold": gold, "cleared": cleared, "levels": levels, "xps": xps, "last": last_play}
+	# carry over keys written by other screens into the same file (the battle's
+	# stage progress among them) instead of wiping them on every shelf save
+	var old_d = _read_save(SAVE_PATH)
+	if typeof(old_d) == TYPE_DICTIONARY:
+		for k in old_d.keys():
+			if not payload.has(k):
+				payload[k] = old_d[k]
 	var txt := JSON.stringify(payload)
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:

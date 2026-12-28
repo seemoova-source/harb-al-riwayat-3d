@@ -2009,6 +2009,9 @@ func _award_victory() -> void:
 	var xps: Dictionary = d.get("xps", {})
 	xps["wadi"] = int(xps.get("wadi", 0)) + xp
 	d["xps"] = xps
+	# the save remembers how far he got, so a relaunch carries on from the next
+	# stage instead of the first one
+	d["battle_stage"] = mini(stage + 1, STAGES.size())
 	pending_save = d
 	_save_now()
 	_clear_dmg_numbers()
