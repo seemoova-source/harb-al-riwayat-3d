@@ -1,6 +1,7 @@
 extends Node3D
 
 const WadiBuild = preload("res://scripts/wadi_build.gd")
+const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
 # Two playable stages share the arena geometry but change light, palette, the
@@ -1373,59 +1374,70 @@ func _ice_shards(at: Vector3, col: Color) -> void:
 		tw.tween_callback(m.queue_free)
 
 func _shadow_tendrils(at: Vector3, col: Color) -> void:
-	# dark arms burst out of the ground around the enemy and hold it
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.88)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.4
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var ring := MeshInstance3D.new()
-	var rm := TorusMesh.new()
-	rm.inner_radius = 0.9
-	rm.outer_radius = 1.05
-	rm.rings = 24
-	ring.mesh = rm
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(col.r, col.g, col.b, 0.55)
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rmat.emission_enabled = true
-	rmat.emission = col
-	rmat.emission_energy_multiplier = 2.0
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring.material_override = rmat
-	ring.position = at + Vector3(0, 0.06, 0)
-	add_child(ring)
-	var rtw := create_tween()
-	rtw.tween_property(ring, "scale", Vector3(2.4, 2.4, 2.4), 0.45)
-	rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.6)
-	rtw.tween_callback(ring.queue_free)
-	for i in 9:
+	# arms of smoke crawl out of the sand and hold the enemy: dark through the
+	# middle so they read on pale sand, with the game's gold catching the edge
+	var smoke := SpellLook.smoke(Color(0.04, 0.02, 0.09), Color(1.0, 0.84, 0.40), 0.92, 0.55)
+	var pool_mat := SpellLook.smoke(Color(0.02, 0.01, 0.05), Color(0.90, 0.72, 0.30), 0.62, 0.25)
+	# `at` is the enemy's chest; the arms have to come out of the sand under it
+	var ground := Vector3(at.x, 0.02, at.z)
+	var pool := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 1.15
+	pm.bottom_radius = 1.30
+	pm.height = 0.02
+	pm.radial_segments = 32
+	pool.mesh = pm
+	pool.material_override = pool_mat
+	pool.position = ground
+	add_child(pool)
+	var ptw := create_tween()
+	ptw.tween_property(pool, "scale", Vector3(1.3, 1.0, 1.3), 0.45)
+	ptw.tween_interval(0.85)
+	ptw.tween_method(func(v): pool_mat.set_shader_parameter("fade", v), 0.0, 1.0, 0.4)
+	ptw.tween_callback(pool.queue_free)
+	for i in 11:
+		var ang := TAU * float(i) / 11.0 + randf_range(-0.14, 0.14)
+		var rad := randf_range(0.55, 1.35)
+		var base := ground + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		var h := at.y + randf_range(0.55, 1.25)
+		var lean := base.direction_to(ground) * randf_range(0.55, 1.00)
+		var pts: Array = []
+		var segs := 5
+		for k in segs + 1:
+			var t := float(k) / float(segs)
+			var pt := base.lerp(ground, t * 0.42)
+			pt.y = h * t
+			pt += lean * t * t * 1.6
+			pt.x += sin(t * 3.2 + float(i)) * 0.09
+			pt.z += cos(t * 3.2 + float(i)) * 0.09
+			pts.append(pt)
 		var root := Node3D.new()
 		add_child(root)
-		var ang := TAU * float(i) / 9.0 + randf_range(-0.18, 0.18)
-		var rad := randf_range(0.65, 1.45)
-		root.position = at + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
-		root.rotation_degrees = Vector3(0, rad_to_deg(ang) + 90.0, 0)
-		var h := randf_range(1.2, 2.0)
-		var m := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.02
-		cm.bottom_radius = randf_range(0.10, 0.20)
-		cm.height = h
-		cm.radial_segments = 6
-		m.mesh = cm
-		m.material_override = mat
-		m.position = Vector3(0, -h * 0.5, 0)
-		root.add_child(m)
+		SpellLook.tube(root, pts, 0.17, 0.03, smoke)
+		root.scale = Vector3(1.0, 0.05, 1.0)
 		var tw := create_tween()
-		tw.tween_property(m, "position:y", h * 0.40, 0.20)
-		tw.parallel().tween_property(root, "rotation_degrees:x", randf_range(-34.0, 34.0), 0.24)
-		tw.tween_interval(1.2)
-		tw.tween_property(m, "position:y", -h * 0.5, 0.35)
+		tw.tween_property(root, "scale:y", 1.0, 0.22).set_delay(0.035 * float(i)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(1.05)
+		tw.tween_property(root, "scale:y", 0.04, 0.35)
 		tw.tween_callback(root.queue_free)
-	_screen_flash(col)
+	# a few gold sparks drift up out of the dark
+	var spark := SpellLook.glow(Color(1.0, 0.86, 0.45), 2.6)
+	for i in 7:
+		var sm := MeshInstance3D.new()
+		var ss := SphereMesh.new()
+		ss.radius = 0.05
+		ss.height = 0.10
+		sm.mesh = ss
+		sm.material_override = spark
+		var sa := randf_range(0.0, TAU)
+		var sr := randf_range(0.4, 1.2)
+		sm.position = at + Vector3(cos(sa) * sr, randf_range(0.1, 0.5), sin(sa) * sr)
+		add_child(sm)
+		var stw := create_tween()
+		stw.tween_property(sm, "position:y", sm.position.y + randf_range(1.0, 1.8), randf_range(0.7, 1.2))
+		stw.parallel().tween_property(sm, "scale", Vector3(0.2, 0.2, 0.2), 1.0)
+		stw.tween_callback(sm.queue_free)
+	_screen_flash(Color(0.10, 0.05, 0.14))
 
 func _silence_dome(at: Vector3, col: Color) -> void:
 	# a grey dome drops over the enemy and squeezes shut
