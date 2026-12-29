@@ -95,7 +95,7 @@ func _build() -> void:
 		for i in 9:
 			var u := float(i) / 8.0
 			var y := 0.62 + u * (ROBE_H - 0.85)
-			var w := sin(pow(u, 0.80) * PI) * 1.10 + 0.08
+			var w := sin(pow(u, 0.60) * PI * 0.72) * 1.02 + 0.16
 			var line := _slab(Vector3(w * 0.92, 0.028, 0.02), ridge,
 				Vector3(side * w * 0.52, w * 0.42, -0.035),
 				Vector3(0, 0, side * -38.0))
@@ -134,19 +134,19 @@ func _build() -> void:
 	# --- a pale collar: the head must sit on the plume, not float over it ---
 	var collar := MeshInstance3D.new()
 	var ccm := CylinderMesh.new()
-	ccm.top_radius = 0.30
-	ccm.bottom_radius = 0.44
-	ccm.height = 0.26
+	ccm.top_radius = 0.22
+	ccm.bottom_radius = 0.34
+	ccm.height = 0.16
 	ccm.radial_segments = 16
 	collar.mesh = ccm
 	# the collar is the neck of the plume, not a pale hat: it reads as ink
 	collar.material_override = _paper(INK_SOFT)
-	collar.position = Vector3(0, ROBE_H + 0.20, 0)
+	collar.position = Vector3(0, ROBE_H + 0.02, 0)
 	body.add_child(collar)
 
 	# --- the head: a worn eraser with a paper label ---
 	head = Node3D.new()
-	head.position = Vector3(0, ROBE_H + 0.30, 0)
+	head.position = Vector3(0, ROBE_H + 0.12, 0)
 	head.rotation_degrees = Vector3(0, -7.0, 4.0)
 	body.add_child(head)
 	# a real eraser is a block with its corners rubbed round and a bite out of
@@ -154,46 +154,46 @@ func _build() -> void:
 	var eraser := CSGCombiner3D.new()
 	head.add_child(eraser)
 	var block := CSGBox3D.new()
-	block.size = Vector3(1.46, 0.86, 0.70)
+	block.size = Vector3(1.08, 0.64, 0.54)
 	block.material = _paper(ERASER)
 	eraser.add_child(block)
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				var rounder := CSGSphere3D.new()
-				rounder.radius = 0.17 if sy > 0.0 else 0.14
+				rounder.radius = 0.13 if sy > 0.0 else 0.11
 				rounder.operation = CSGShape3D.OPERATION_SUBTRACTION
-				rounder.position = Vector3(sx * 0.73, sy * 0.43, sz * 0.35)
+				rounder.position = Vector3(sx * 0.54, sy * 0.32, sz * 0.27)
 				eraser.add_child(rounder)
 	# and two corners have been bitten off, which is the whole point of him
 	var chunk := CSGSphere3D.new()
-	chunk.radius = 0.34
+	chunk.radius = 0.26
 	chunk.operation = CSGShape3D.OPERATION_SUBTRACTION
-	chunk.position = Vector3(0.74, -0.34, -0.28)
+	chunk.position = Vector3(0.55, -0.26, -0.22)
 	eraser.add_child(chunk)
 	var chunk2 := CSGSphere3D.new()
-	chunk2.radius = 0.22
+	chunk2.radius = 0.17
 	chunk2.operation = CSGShape3D.OPERATION_SUBTRACTION
-	chunk2.position = Vector3(-0.72, 0.40, -0.30)
+	chunk2.position = Vector3(-0.53, 0.30, -0.23)
 	eraser.add_child(chunk2)
 	# one thin stripe of paper down one side only: the head stays one block
-	var stripe := _slab(Vector3(0.03, 0.66, 0.56), _paper(LABEL), Vector3(0.725, 0.02, 0.0))
+	var stripe := _slab(Vector3(0.03, 0.48, 0.42), _paper(LABEL), Vector3(0.535, 0.02, 0.0))
 	head.add_child(stripe)
 	# a short mouth line, low on the face, so the block still reads as a head
-	var mouth := _slab(Vector3(0.52, 0.075, 0.02), _paper(Color(0.02, 0.02, 0.03)),
-		Vector3(-0.04, -0.22, -0.352))
+	var mouth := _slab(Vector3(0.38, 0.06, 0.02), _paper(Color(0.02, 0.02, 0.03)),
+		Vector3(-0.03, -0.17, -0.272))
 	head.add_child(mouth)
 	# two small pits for eyes: round holes pressed into the eraser, not squares
 	for side in [-1.0, 1.0]:
 		var pit := MeshInstance3D.new()
 		var pcm := CylinderMesh.new()
-		pcm.top_radius = 0.085
-		pcm.bottom_radius = 0.085
+		pcm.top_radius = 0.062
+		pcm.bottom_radius = 0.062
 		pcm.height = 0.03
 		pcm.radial_segments = 14
 		pit.mesh = pcm
 		pit.material_override = _paper(Color(0.015, 0.015, 0.02))
-		pit.position = Vector3(side * 0.34, 0.16, -0.348)
+		pit.position = Vector3(side * 0.25, 0.12, -0.268)
 		pit.rotation_degrees = Vector3(90, 0, 0)
 		head.add_child(pit)
 
@@ -304,8 +304,8 @@ func _vane_mesh(side: float, grow := 1.0) -> ArrayMesh:
 	for i in rows + 1:
 		var u := float(i) / float(rows)
 		var y := u * (ROBE_H - 0.25)
-		var w := sin(pow(u, 0.80) * PI) * 0.86 + 0.06
-		w += 0.12 if i % 2 == 0 else -0.07
+		var w := sin(pow(u, 0.60) * PI * 0.72) * 0.92 + 0.15
+		w += 0.10 if i % 2 == 0 else -0.06
 		inner.append(Vector3(0.0, y, 0.0))
 		outer.append(Vector3(side * w * grow, y + w * 0.72 * grow, 0.0))
 	for i in rows:
