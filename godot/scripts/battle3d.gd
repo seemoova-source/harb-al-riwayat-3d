@@ -1,6 +1,7 @@
 extends Node3D
 
 const WadiBuild = preload("res://scripts/wadi_build.gd")
+const ManBuild = preload("res://scripts/man_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -69,6 +70,25 @@ const STAGES := {
 		"boss_h": 3.6,
 		"boss_hp": 400.0,
 		"boss_dmg": 13.0,
+	},
+	4: {
+		# the world of «الورقة السوداء»: night, ink and stacked pages
+		"title": "الورقة السوداء",
+		"novel": "man",
+		"amb": "res://assets/audio/amb_wind_loop.wav",
+		"amb_db": -24.0,
+		"boss": "حارس الورقة السوداء",
+		"sky_top": Color(0.03, 0.03, 0.07),
+		"sky_horizon": Color(0.15, 0.13, 0.23),
+		"ground": Color(0.04, 0.04, 0.06),
+		"fog": Color(0.15, 0.14, 0.22),
+		"sun": Color(0.76, 0.82, 1.0),
+		"sun_energy": 0.95,
+		"ambient": 0.34,
+		"exposure": 0.80,
+		"mix": ["wraith", "crawler", "guard", "wraith", "crawler"],
+		"boss_hp": 340.0,
+		"boss_dmg": 12.0,
 	},
 }
 
@@ -381,7 +401,9 @@ func _big_floor() -> void:
 	pm.size = Vector2(70, 70)
 	g.mesh = pm
 	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.34, 0.25, 0.17)
+	# the safety floor under the arena takes the stage's own colour, so a dark
+	# world does not show a plate of desert sand through its ground
+	gm.albedo_color = Color(0.10, 0.10, 0.13) if stage == 4 else Color(0.34, 0.25, 0.17)
 	gm.roughness = 1.0
 	g.material_override = gm
 	g.position = Vector3(0, -0.08, 0)
@@ -412,7 +434,11 @@ func _loop_player(path: String, db: float) -> AudioStreamPlayer:
 	return pl
 
 func _build_world() -> void:
-	WadiBuild.build(self)
+	# each novel fights on its own ground, not on the valley in another colour
+	if stage == 4:
+		ManBuild.build(self)
+	else:
+		WadiBuild.build(self)
 	_apply_stage_palette()
 
 func _apply_stage_palette() -> void:
