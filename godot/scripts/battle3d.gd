@@ -5,6 +5,7 @@ const ManBuild = preload("res://scripts/man_build.gd")
 const QalamBuild = preload("res://scripts/qalam_build.gd")
 const AthirBuild = preload("res://scripts/athir_build.gd")
 const UghniyaBuild = preload("res://scripts/ughniya_build.gd")
+const SamtBuild = preload("res://scripts/samt_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -156,6 +157,28 @@ const STAGES := {
 		"boss_mirror": true,
 		"boss_hp": 460.0,
 		"boss_dmg": 15.0,
+	},
+	8: {
+		# the world of «وصف الصمت»: sound taken out of the air, and what is left
+		"title": "وصف الصمت",
+		"novel": "samt",
+		# the quietest world in the game: the wind is almost not there
+		"amb": "res://assets/audio/amb_wind_loop.wav",
+		"amb_db": -31.0,
+		"music_db": -24.0,
+		"boss": "الصمت المطبق",
+		"sky_top": Color(0.58, 0.62, 0.70),
+		"sky_horizon": Color(0.76, 0.78, 0.83),
+		"ground": Color(0.52, 0.53, 0.58),
+		"fog": Color(0.68, 0.70, 0.76),
+		"sun": Color(0.99, 0.99, 1.0),
+		"sun_energy": 1.0,
+		"ambient": 0.42,
+		"exposure": 0.88,
+		"mix": ["wraith", "crawler", "guard", "wraith", "ogre"],
+		"boss_silence": true,
+		"boss_hp": 480.0,
+		"boss_dmg": 16.0,
 	},
 }
 
@@ -518,6 +541,8 @@ func _build_world() -> void:
 		AthirBuild.build(self)
 	elif stage == 7:
 		UghniyaBuild.build(self)
+	elif stage == 8:
+		SamtBuild.build(self)
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
@@ -688,6 +713,9 @@ func _build_boss() -> void:
 	if bool(stage_cfg.get("boss_mirror", false)):
 		_build_boss_mirror()
 		return
+	if bool(stage_cfg.get("boss_silence", false)):
+		_build_boss_silence()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -774,8 +802,20 @@ func _build_boss_mirror() -> void:
 	boss_base_y = boss.position.y
 	print("BOSS mirror ready")
 
+
+func _build_boss_silence() -> void:
+	# «الصمت المطبق»: a shroud standing on nothing, its mouth stitched shut
+	var BS: Script = load("res://scripts/boss_silence.gd")
+	boss = BS.new()
+	add_child(boss)
+	boss.position = Vector3(-3.25, 0, -10.60)
+	boss.rotation.y = PI
+	boss.scale = Vector3(1.22, 1.22, 1.22)
+	boss_base_y = boss.position.y
+	print("BOSS silence ready")
+
 func _boss_play(clip: String) -> void:
-	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false))) and boss.has_method("play"):
+	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false)) or bool(stage_cfg.get("boss_silence", false))) and boss.has_method("play"):
 		boss.play(clip)
 		return
 	if boss_sprite != null:
