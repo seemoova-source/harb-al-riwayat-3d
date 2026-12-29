@@ -87,6 +87,7 @@ const STAGES := {
 		"ambient": 0.34,
 		"exposure": 0.80,
 		"mix": ["wraith", "crawler", "guard", "wraith", "crawler"],
+		"boss_paper": true,
 		"boss_hp": 340.0,
 		"boss_dmg": 12.0,
 	},
@@ -595,6 +596,9 @@ func _soft_shadow() -> ImageTexture:
 
 func _build_boss() -> void:
 	# a stage can bring its own boss; the ash world fights as a painted sprite
+	if bool(stage_cfg.get("boss_paper", false)):
+		_build_boss_paper()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -635,7 +639,21 @@ func _build_boss() -> void:
 	_boss_play("Idle")
 	print("BOSS guardian ready skel=", bskel != null)
 
+func _build_boss_paper() -> void:
+	# «الرجل خلف الباب»: the paper world's own creature, built in code
+	var BP: Script = load("res://scripts/boss_paper.gd")
+	boss = BP.new()
+	add_child(boss)
+	boss.position = Vector3(1.1, 0, -7.8)
+	boss.rotation.y = PI
+	boss.scale = Vector3(1.32, 1.32, 1.32)
+	boss_base_y = boss.position.y
+	print("BOSS paper ready")
+
 func _boss_play(clip: String) -> void:
+	if boss != null and bool(stage_cfg.get("boss_paper", false)) and boss.has_method("play"):
+		boss.play(clip)
+		return
 	if boss_sprite != null:
 		var n := clip.to_lower()
 		var a := "idle"
