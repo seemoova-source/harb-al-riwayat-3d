@@ -8,7 +8,7 @@ extends Node3D
 const ROBE_H := 3.05
 const INK := Color(0.045, 0.046, 0.062)
 const INK_SOFT := Color(0.105, 0.107, 0.140)
-const ERASER := Color(0.55, 0.35, 0.37)
+const ERASER := Color(0.63, 0.41, 0.43)
 const LABEL := Color(0.86, 0.82, 0.72)
 const STEEL := Color(0.58, 0.60, 0.66)
 const GOLD := Color(0.95, 0.78, 0.42)
@@ -68,26 +68,43 @@ func _build() -> void:
 	shaft.position = Vector3(0, ROBE_H * 0.5 + 0.10, 0)
 	body.add_child(shaft)
 
-	# --- the barbs: the feather is the body, so the silhouette is a plume ---
-	var barb_mat := _paper(INK_SOFT)
-	var barb_mat2 := _paper(INK)
-	for i in 26:
-		var u := float(i) / 25.0
-		# a plume: widest a third of the way up, tapering to the tip
-		var w := sin(pow(u, 0.75) * PI) * 1.95 + 0.20
-		# a jagged edge is what makes it read as a feather and not a fan
-		w += 0.10 if i % 2 == 0 else -0.07
+	# --- the vane: one continuous sheet of ink, not a spray of separate spikes.
+	# A feather is a surface with a jagged edge, so it is built as a mesh, not
+	# as forty little boxes.
+	var vane_mat := _paper(INK_SOFT)
+	vane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	vane_mat.roughness = 0.82
+	for side in [-1.0, 1.0]:
 		var pivot := Node3D.new()
-		pivot.position = Vector3(0, 0.55 + u * (ROBE_H - 0.35), 0)
 		body.add_child(pivot)
-		for side in [-1.0, 1.0]:
-			var barb := _slab(Vector3(w, 0.055, 0.16), barb_mat if i % 3 else barb_mat2,
-				Vector3(side * w * 0.5, 0, 0), Vector3(0, 0, side * (38.0 + u * 16.0)))
-			pivot.add_child(barb)
-			# a second, shorter row so the plume has depth, not one flat fan
-			var barb2 := _slab(Vector3(w * 0.72, 0.042, 0.10), barb_mat2,
-				Vector3(side * w * 0.30, -0.13, side * 0.15), Vector3(0, 0, side * (46.0 + u * 14.0)))
-			pivot.add_child(barb2)
+		# a slightly larger, paler copy sits behind the dark vane and reads as a
+		# rim of light around the feather: without it the plume is a hole in the sky
+		var rim_mat := _paper(Color(0.20, 0.21, 0.29))
+		rim_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var rim := MeshInstance3D.new()
+		rim.mesh = _vane_mesh(side, 1.09)
+		rim.material_override = rim_mat
+		rim.position = Vector3(0, 0, 0.03)
+		pivot.add_child(rim)
+		var vane := MeshInstance3D.new()
+		vane.mesh = _vane_mesh(side, 1.0)
+		vane.material_override = vane_mat
+		pivot.add_child(vane)
+		# the quill's own ridge lines: a few fine barbs lying on the sheet
+		var ridge := _paper(INK)
+		for i in 9:
+			var u := float(i) / 8.0
+			var y := 0.62 + u * (ROBE_H - 0.85)
+			var w := sin(pow(u, 0.80) * PI) * 1.10 + 0.08
+			var line := _slab(Vector3(w * 0.92, 0.028, 0.02), ridge,
+				Vector3(side * w * 0.52, w * 0.42, -0.035),
+				Vector3(0, 0, side * -38.0))
+			pivot.add_child(line)
+			var line2 := _slab(Vector3(w * 0.92, 0.028, 0.02), ridge,
+				Vector3(side * w * 0.52, w * 0.42, 0.035),
+				Vector3(0, 0, side * -38.0))
+			pivot.add_child(line2)
+		pivot.position = Vector3(0, 0.30, 0)
 		barbs.append(pivot)
 
 	# --- the nib at the bottom: the feather is still a pen ---
@@ -117,9 +134,9 @@ func _build() -> void:
 	# --- a pale collar: the head must sit on the plume, not float over it ---
 	var collar := MeshInstance3D.new()
 	var ccm := CylinderMesh.new()
-	ccm.top_radius = 0.34
-	ccm.bottom_radius = 0.56
-	ccm.height = 0.30
+	ccm.top_radius = 0.30
+	ccm.bottom_radius = 0.44
+	ccm.height = 0.26
 	ccm.radial_segments = 16
 	collar.mesh = ccm
 	# the collar is the neck of the plume, not a pale hat: it reads as ink
@@ -129,7 +146,7 @@ func _build() -> void:
 
 	# --- the head: a worn eraser with a paper label ---
 	head = Node3D.new()
-	head.position = Vector3(0, ROBE_H + 0.58, 0)
+	head.position = Vector3(0, ROBE_H + 0.30, 0)
 	head.rotation_degrees = Vector3(0, -7.0, 4.0)
 	body.add_child(head)
 	# a real eraser is a block with its corners rubbed round and a bite out of
@@ -275,3 +292,32 @@ func _process(delta: float) -> void:
 				m.emission_enabled = k > 0.02
 				m.emission = Color(1, 0.35, 0.25)
 				m.emission_energy_multiplier = k * 1.6
+
+func _vane_mesh(side: float, grow := 1.0) -> ArrayMesh:
+	# a feather vane: a sheet that runs up the shaft, widest a third of the way
+	# up, with a jagged outer edge and the barbs sweeping toward the tip
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := 26
+	var inner: Array = []
+	var outer: Array = []
+	for i in rows + 1:
+		var u := float(i) / float(rows)
+		var y := u * (ROBE_H - 0.25)
+		var w := sin(pow(u, 0.80) * PI) * 0.86 + 0.06
+		w += 0.12 if i % 2 == 0 else -0.07
+		inner.append(Vector3(0.0, y, 0.0))
+		outer.append(Vector3(side * w * grow, y + w * 0.72 * grow, 0.0))
+	for i in rows:
+		var a: Vector3 = inner[i]
+		var b: Vector3 = outer[i]
+		var c: Vector3 = inner[i + 1]
+		var d: Vector3 = outer[i + 1]
+		st.add_vertex(a)
+		st.add_vertex(b)
+		st.add_vertex(d)
+		st.add_vertex(a)
+		st.add_vertex(d)
+		st.add_vertex(c)
+	st.generate_normals()
+	return st.commit()
