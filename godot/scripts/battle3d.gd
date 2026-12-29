@@ -221,6 +221,8 @@ var mus: AudioStreamPlayer
 var hero_sprite: Node
 var hero_view := "front"
 var showcase_from := 0
+var backtest := false
+var backtest_fired := false
 const SHOWCASE_STEP := 1.7
 const SHOWCASE_COUNT := 4
 var photo_t := 0.0
@@ -253,6 +255,10 @@ class JoyPad extends Control:
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--demo"):
+			demo = true
+		elif a == "--backtest":
+			# test hook: fire the phone's back button after a couple of seconds
+			backtest = true
 			demo = true
 		elif a.begins_with("--showcase="):
 			showcase = true
@@ -2441,6 +2447,12 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE or what == NOTIFICATION_EXIT_TREE:
 		# a hit stop must never outlive the scene it belongs to
 		Engine.time_scale = 1.0
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# the phone's back button does what the on-screen «رجوع» does, so a thumb
+		# slip mid-fight never kills the app
+		print("GOBACK to shelf")
+		get_tree().change_scene_to_file("res://Main.tscn")
+		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if not save_ok and not pending_save.is_empty():
 			_save_now()
@@ -2621,6 +2633,10 @@ func _process(dt: float) -> void:
 
 func _demo_step(dt: float) -> void:
 	demo_t += dt
+	if backtest and demo_t > 2.5 and not backtest_fired:
+		backtest_fired = true
+		print("BACKTEST firing go_back")
+		_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	if showcase:
 		_demo_showcase(dt)
 		return
