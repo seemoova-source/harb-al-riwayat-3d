@@ -620,7 +620,7 @@ func _build_boss() -> void:
 	add_child(boss)
 	boss.position = Vector3(1.5, 0, -9.0)
 	boss.rotation.y = PI
-	boss.scale = Vector3(1.42, 1.42, 1.42)
+	boss.scale = Vector3(1.18, 1.18, 1.18)
 	boss_base_y = boss.position.y
 	var bskel := _find_skel(boss)
 	rt_boss = load("res://scripts/retarget3d.gd").new()
@@ -646,7 +646,7 @@ func _build_boss_paper() -> void:
 	add_child(boss)
 	boss.position = Vector3(1.45, 0, -7.75)
 	boss.rotation.y = PI
-	boss.scale = Vector3(1.42, 1.42, 1.42)
+	boss.scale = Vector3(1.28, 1.28, 1.28)
 	boss_base_y = boss.position.y
 	print("BOSS paper ready")
 

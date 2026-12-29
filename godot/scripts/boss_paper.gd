@@ -42,6 +42,8 @@ func _glow(col: Color, energy := 1.6) -> StandardMaterial3D:
 	m.emission = col
 	m.emission_energy_multiplier = energy
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# the page must stay white, not turn violet with the world's fog
+	m.disable_fog = true
 	return m
 
 
@@ -63,8 +65,8 @@ func _build() -> void:
 	# --- the robe: one cone of cloth, waving at the hem ---
 	var robe := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.42
-	cm.bottom_radius = 1.08
+	cm.top_radius = 0.46
+	cm.bottom_radius = 1.40
 	cm.height = ROBE_H
 	cm.radial_segments = 30
 	cm.rings = 8
@@ -115,25 +117,20 @@ func _build() -> void:
 
 	# --- the face: a blank page with one stroke of ink ---
 	var head_holder := Node3D.new()
-	head_holder.position = Vector3(0, 2.74, 0.02)
+	head_holder.position = Vector3(0, 2.86, 0.02)
+	head_holder.rotation_degrees = Vector3(0, -9.0, -7.0)
 	body.add_child(head_holder)
-	head = _slab(Vector3(0.54, 0.68, 0.025), _glow(PAPER_BRIGHT, 0.28), Vector3.ZERO)
+	# a dark backing plate: the page must read as a page against the world's own
+	# pale paper slabs, not merge into them
+	head = _slab(Vector3(0.98, 1.24, 0.03), _glow(Color(1, 1, 1), 0.5), Vector3.ZERO)
 	head_holder.add_child(head)
-	for side in [-1.0, 1.0]:
-		var cheek := _slab(Vector3(0.24, 0.76, 0.02), _paper(Color(0.30, 0.32, 0.40)),
-			Vector3(side * 0.25, 0.00, -0.05), Vector3(0, side * 26.0, side * 5.0))
-		head_holder.add_child(cheek)
-	var stroke := _slab(Vector3(0.38, 0.04, 0.01), _paper(Color(0.02, 0.02, 0.03), 1.0), Vector3(0, 0.07, 0.03), Vector3(0, 0, -12.0))
-	head.add_child(stroke)
-	var stroke2 := _slab(Vector3(0.22, 0.03, 0.01), _paper(Color(0.02, 0.02, 0.03), 1.0), Vector3(-0.04, -0.12, 0.03), Vector3(0, 0, 8.0))
-	head.add_child(stroke2)
-	# a small light on the page so the face is the brightest thing in the arena
-	var face_light := OmniLight3D.new()
-	face_light.light_color = Color(0.80, 0.86, 1.0)
-	face_light.light_energy = 0.55
-	face_light.omni_range = 2.4
-	head_holder.add_child(face_light)
-
+	# the ink: two strokes of a pen, on the front of the page
+	var ink := _paper(Color(0.015, 0.015, 0.02), 1.0)
+	# the boss is turned to face the player, so the ink goes on its -Z side
+	var stroke := _slab(Vector3(0.70, 0.11, 0.02), ink, Vector3(0, 0.16, -0.06), Vector3(0, 0, 14.0))
+	head_holder.add_child(stroke)
+	var stroke2 := _slab(Vector3(0.44, 0.085, 0.02), ink, Vector3(-0.07, -0.24, -0.06), Vector3(0, 0, -10.0))
+	head_holder.add_child(stroke2)
 	# --- arms outside the robe, each ending in a page for a hand ---
 	for side in [-1.0, 1.0]:
 		var arm := MeshInstance3D.new()
@@ -160,22 +157,22 @@ func _build() -> void:
 
 	# --- the quill: a long pen with a fan of pale feathers ---
 	quill = Node3D.new()
-	quill.position = Vector3(0.92, 1.16, 0.20)
+	quill.position = Vector3(0.78, 0.72, 0.30)
 	body.add_child(quill)
 	var shaft := MeshInstance3D.new()
 	var scm := CylinderMesh.new()
 	scm.top_radius = 0.012
 	scm.bottom_radius = 0.052
-	scm.height = 2.20
+	scm.height = 1.70
 	scm.radial_segments = 8
 	shaft.mesh = scm
-	shaft.material_override = _paper(Color(0.93, 0.91, 0.85), 0.55)
+	shaft.material_override = _paper(Color(0.80, 0.78, 0.72), 0.65)
 	shaft.rotation_degrees = Vector3(26.0, 0, -14.0)
-	shaft.position = Vector3(0.05, -0.60, 0.24)
+	shaft.position = Vector3(0.05, -0.46, 0.22)
 	quill.add_child(shaft)
 	for k in 3:
-		var f := _slab(Vector3(0.05, 1.10, 0.34), _paper(Color(0.60, 0.62, 0.70), 0.9),
-			Vector3(0.05 + 0.10 * float(k), 0.55, 0.08 - 0.15 * float(k)),
+		var f := _slab(Vector3(0.045, 0.72, 0.26), _paper(Color(0.50, 0.52, 0.60), 0.9),
+			Vector3(0.05 + 0.08 * float(k), 0.34, 0.07 - 0.12 * float(k)),
 			Vector3(22.0, 16.0 * float(k), -15.0 + 8.0 * float(k)))
 		quill.add_child(f)
 
