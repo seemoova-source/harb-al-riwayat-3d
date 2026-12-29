@@ -689,9 +689,9 @@ func _build_boss_erase() -> void:
 	var BE: Script = load("res://scripts/boss_erase.gd")
 	boss = BE.new()
 	add_child(boss)
-	boss.position = Vector3(1.30, 0, -8.10)
+	boss.position = Vector3(2.45, 0, -7.20)
 	boss.rotation.y = PI
-	boss.scale = Vector3(0.88, 0.88, 0.88)
+	boss.scale = Vector3(0.85, 0.85, 0.85)
 	boss_base_y = boss.position.y
 	print("BOSS erase ready")
 

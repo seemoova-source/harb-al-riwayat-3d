@@ -14,6 +14,7 @@ static func build(root: Node3D) -> void:
 	_ruled_pages(root)
 	_struck_pages(root)
 	_lamp(root)
+	_open_book(root)
 	_desk_edge(root)
 	_edge_papers(root)
 	_scraps(root)
@@ -396,6 +397,51 @@ static func _lamp(root: Node3D) -> void:
 	pole.material_override = _mat(Color(0.12, 0.10, 0.09), 0.5)
 	pole.position = at + Vector3(2.2, -4.0, 0.4)
 	root.add_child(pole)
+
+
+static func _open_book(root: Node3D) -> void:
+	# a book left open on the desk, the size of a table: the landmark of the world
+	var at := Vector3(-11.6, 0, -9.4)
+	var cover := StandardMaterial3D.new()
+	cover.albedo_color = Color(0.22, 0.10, 0.10)
+	cover.roughness = 0.80
+	var leaf := _mat(Color(0.82, 0.81, 0.79))
+	var rule := StandardMaterial3D.new()
+	rule.albedo_color = Color(0.30, 0.32, 0.40)
+	rule.roughness = 0.95
+	for side in [-1.0, 1.0]:
+		var board := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(4.4, 0.16, 6.0)
+		board.mesh = bb
+		board.material_override = cover
+		board.position = at + Vector3(side * 2.30, 0.30, 0)
+		board.rotation_degrees = Vector3(0, 12.0, side * -4.0)
+		root.add_child(board)
+		var pages := MeshInstance3D.new()
+		var pb := BoxMesh.new()
+		pb.size = Vector3(4.1, 0.22, 5.7)
+		pages.mesh = pb
+		pages.material_override = leaf
+		pages.position = at + Vector3(side * 2.18, 0.44, 0)
+		pages.rotation_degrees = Vector3(0, 12.0, side * -4.0)
+		root.add_child(pages)
+		for li in 11:
+			var ln := MeshInstance3D.new()
+			var lb := BoxMesh.new()
+			lb.size = Vector3(3.5, 0.02, 0.07)
+			ln.mesh = lb
+			ln.material_override = rule
+			ln.position = Vector3(0, 0.12, -2.4 + li * 0.46)
+			pages.add_child(ln)
+	var spine := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(0.5, 0.20, 6.0)
+	spine.mesh = sb
+	spine.material_override = cover
+	spine.position = at + Vector3(0, 0.46, 0)
+	spine.rotation_degrees = Vector3(0, 12.0, 0)
+	root.add_child(spine)
 
 
 static func _desk_edge(root: Node3D) -> void:

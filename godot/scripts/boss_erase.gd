@@ -117,12 +117,13 @@ func _build() -> void:
 	# --- a pale collar: the head must sit on the plume, not float over it ---
 	var collar := MeshInstance3D.new()
 	var ccm := CylinderMesh.new()
-	ccm.top_radius = 0.42
-	ccm.bottom_radius = 0.70
-	ccm.height = 0.40
+	ccm.top_radius = 0.34
+	ccm.bottom_radius = 0.56
+	ccm.height = 0.30
 	ccm.radial_segments = 16
 	collar.mesh = ccm
-	collar.material_override = _paper(LABEL.darkened(0.10))
+	# the collar is the neck of the plume, not a pale hat: it reads as ink
+	collar.material_override = _paper(INK_SOFT)
 	collar.position = Vector3(0, ROBE_H + 0.20, 0)
 	body.add_child(collar)
 
@@ -158,12 +159,13 @@ func _build() -> void:
 	chunk2.operation = CSGShape3D.OPERATION_SUBTRACTION
 	chunk2.position = Vector3(-0.72, 0.40, -0.30)
 	eraser.add_child(chunk2)
-	# the paper label wrapped round the middle, with one black bar on it
-	var band := _slab(Vector3(1.50, 0.30, 0.74), _paper(LABEL), Vector3(0, -0.02, 0))
-	head.add_child(band)
-	var mark := _slab(Vector3(0.96, 0.11, 0.02), _paper(Color(0.02, 0.02, 0.03)),
-		Vector3(-0.05, -0.02, -0.375))
-	head.add_child(mark)
+	# one thin stripe of paper down one side only: the head stays one block
+	var stripe := _slab(Vector3(0.03, 0.66, 0.56), _paper(LABEL), Vector3(0.725, 0.02, 0.0))
+	head.add_child(stripe)
+	# a short mouth line, low on the face, so the block still reads as a head
+	var mouth := _slab(Vector3(0.52, 0.075, 0.02), _paper(Color(0.02, 0.02, 0.03)),
+		Vector3(-0.04, -0.22, -0.352))
+	head.add_child(mouth)
 	# two small pits for eyes: round holes pressed into the eraser, not squares
 	for side in [-1.0, 1.0]:
 		var pit := MeshInstance3D.new()
