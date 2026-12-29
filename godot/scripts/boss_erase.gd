@@ -71,20 +71,22 @@ func _build() -> void:
 	# --- the barbs: the feather is the body, so the silhouette is a plume ---
 	var barb_mat := _paper(INK_SOFT)
 	var barb_mat2 := _paper(INK)
-	for i in 20:
-		var u := float(i) / 19.0
+	for i in 26:
+		var u := float(i) / 25.0
 		# a plume: widest a third of the way up, tapering to the tip
-		var w := sin(u * PI * 0.88) * 2.05 + 0.22
+		var w := sin(pow(u, 0.75) * PI) * 1.95 + 0.20
+		# a jagged edge is what makes it read as a feather and not a fan
+		w += 0.10 if i % 2 == 0 else -0.07
 		var pivot := Node3D.new()
 		pivot.position = Vector3(0, 0.55 + u * (ROBE_H - 0.35), 0)
 		body.add_child(pivot)
 		for side in [-1.0, 1.0]:
 			var barb := _slab(Vector3(w, 0.055, 0.16), barb_mat if i % 3 else barb_mat2,
-				Vector3(side * w * 0.5, 0, 0), Vector3(0, 0, side * (58.0 + u * 26.0)))
+				Vector3(side * w * 0.5, 0, 0), Vector3(0, 0, side * (38.0 + u * 16.0)))
 			pivot.add_child(barb)
 			# a second, shorter row so the plume has depth, not one flat fan
-			var barb2 := _slab(Vector3(w * 0.62, 0.045, 0.10), barb_mat2,
-				Vector3(side * w * 0.34, -0.12, side * 0.15), Vector3(0, 0, side * (72.0 + u * 20.0)))
+			var barb2 := _slab(Vector3(w * 0.72, 0.042, 0.10), barb_mat2,
+				Vector3(side * w * 0.30, -0.13, side * 0.15), Vector3(0, 0, side * (46.0 + u * 14.0)))
 			pivot.add_child(barb2)
 		barbs.append(pivot)
 
@@ -115,37 +117,66 @@ func _build() -> void:
 	# --- a pale collar: the head must sit on the plume, not float over it ---
 	var collar := MeshInstance3D.new()
 	var ccm := CylinderMesh.new()
-	ccm.top_radius = 0.40
-	ccm.bottom_radius = 0.62
-	ccm.height = 0.34
+	ccm.top_radius = 0.42
+	ccm.bottom_radius = 0.70
+	ccm.height = 0.40
 	ccm.radial_segments = 16
 	collar.mesh = ccm
 	collar.material_override = _paper(LABEL.darkened(0.10))
-	collar.position = Vector3(0, ROBE_H + 0.16, 0)
+	collar.position = Vector3(0, ROBE_H + 0.20, 0)
 	body.add_child(collar)
 
 	# --- the head: a worn eraser with a paper label ---
 	head = Node3D.new()
-	head.position = Vector3(0, ROBE_H + 0.44, 0)
+	head.position = Vector3(0, ROBE_H + 0.58, 0)
 	head.rotation_degrees = Vector3(0, -7.0, 4.0)
 	body.add_child(head)
-	var er := _slab(Vector3(1.46, 0.86, 0.70), _paper(ERASER), Vector3.ZERO)
-	head.add_child(er)
-	# the worn corner: the eraser has been used, which is the whole point of him
-	var worn := _slab(Vector3(0.50, 0.30, 0.72), _paper(ERASER.lightened(0.10)),
-		Vector3(0.50, 0.33, 0.0), Vector3(0, 0, 38.0))
-	head.add_child(worn)
-	# the paper label around the middle, and one black bar on it
+	# a real eraser is a block with its corners rubbed round and a bite out of
+	# it, so the shape is cut rather than stacked: one box minus spheres
+	var eraser := CSGCombiner3D.new()
+	head.add_child(eraser)
+	var block := CSGBox3D.new()
+	block.size = Vector3(1.46, 0.86, 0.70)
+	block.material = _paper(ERASER)
+	eraser.add_child(block)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var rounder := CSGSphere3D.new()
+				rounder.radius = 0.17 if sy > 0.0 else 0.14
+				rounder.operation = CSGShape3D.OPERATION_SUBTRACTION
+				rounder.position = Vector3(sx * 0.73, sy * 0.43, sz * 0.35)
+				eraser.add_child(rounder)
+	# and two corners have been bitten off, which is the whole point of him
+	var chunk := CSGSphere3D.new()
+	chunk.radius = 0.34
+	chunk.operation = CSGShape3D.OPERATION_SUBTRACTION
+	chunk.position = Vector3(0.74, -0.34, -0.28)
+	eraser.add_child(chunk)
+	var chunk2 := CSGSphere3D.new()
+	chunk2.radius = 0.22
+	chunk2.operation = CSGShape3D.OPERATION_SUBTRACTION
+	chunk2.position = Vector3(-0.72, 0.40, -0.30)
+	eraser.add_child(chunk2)
+	# the paper label wrapped round the middle, with one black bar on it
 	var band := _slab(Vector3(1.50, 0.30, 0.74), _paper(LABEL), Vector3(0, -0.02, 0))
 	head.add_child(band)
-	var mark := _slab(Vector3(0.98, 0.12, 0.02), _paper(Color(0.02, 0.02, 0.03)),
-		Vector3(-0.05, -0.02, -0.37))
+	var mark := _slab(Vector3(0.96, 0.11, 0.02), _paper(Color(0.02, 0.02, 0.03)),
+		Vector3(-0.05, -0.02, -0.375))
 	head.add_child(mark)
-	# two dark sockets, so the block reads as a face and not a brick
+	# two small pits for eyes: round holes pressed into the eraser, not squares
 	for side in [-1.0, 1.0]:
-		var eye := _slab(Vector3(0.22, 0.13, 0.02), _paper(Color(0.02, 0.02, 0.03)),
-			Vector3(side * 0.38, 0.20, -0.37))
-		head.add_child(eye)
+		var pit := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius = 0.085
+		pcm.bottom_radius = 0.085
+		pcm.height = 0.03
+		pcm.radial_segments = 14
+		pit.mesh = pcm
+		pit.material_override = _paper(Color(0.015, 0.015, 0.02))
+		pit.position = Vector3(side * 0.34, 0.16, -0.348)
+		pit.rotation_degrees = Vector3(90, 0, 0)
+		head.add_child(pit)
 
 	# --- arms, each a thin line of ink; the right one holds a pen nib ---
 	for side in [-1.0, 1.0]:

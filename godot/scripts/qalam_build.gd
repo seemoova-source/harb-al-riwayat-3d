@@ -14,6 +14,9 @@ static func build(root: Node3D) -> void:
 	_ruled_pages(root)
 	_struck_pages(root)
 	_lamp(root)
+	_desk_edge(root)
+	_edge_papers(root)
+	_scraps(root)
 	_dust(root)
 
 
@@ -136,7 +139,7 @@ static func _floor_color(p: Vector3, grain: FastNoiseLite, fine: FastNoiseLite) 
 
 static func _inkwell(root: Node3D) -> void:
 	# a glass inkwell the size of a well, off to one side of the arena
-	var at := Vector3(-15.0, 0, -13.0)
+	var at := Vector3(-13.2, 0, -10.2)
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.055, 0.065, 0.095)
 	glass.roughness = 0.18
@@ -192,7 +195,7 @@ static func _nib(root: Node3D) -> void:
 	steel.albedo_color = Color(0.55, 0.57, 0.64)
 	steel.roughness = 0.28
 	steel.metallic = 0.85
-	var at := Vector3(14.0, 0, -14.0)
+	var at := Vector3(12.6, 0, -10.6)
 	var nib := MeshInstance3D.new()
 	var pm := PrismMesh.new()
 	pm.size = Vector3(4.6, 11.0, 1.1)
@@ -238,7 +241,7 @@ static func _letters(root: Node3D) -> void:
 	rng.seed = 1229
 	var stacks := [
 		Vector3(-10.5, 0, 5.0), Vector3(11.0, 0, 3.0), Vector3(-11.5, 0, -4.0),
-		Vector3(9.5, 0, 9.0), Vector3(-9.5, 0, -17.0), Vector3(10.5, 0, -19.0),
+		Vector3(9.5, 0, 9.0), Vector3(-9.5, 0, -11.8), Vector3(10.5, 0, -12.2),
 	]
 	for si in stacks.size():
 		var centre: Vector3 = stacks[si]
@@ -281,7 +284,7 @@ static func _ruled_pages(root: Node3D) -> void:
 	rng.seed = 5150
 	var spots := [
 		Vector3(-10.0, 0, -11.5), Vector3(10.0, 0, -12.5), Vector3(-13.5, 0, 1.0),
-		Vector3(13.0, 0, 5.0), Vector3(-7.0, 0, 10.5), Vector3(7.5, 0, 11.5),
+		Vector3(12.5, 0, 4.5), Vector3(-8.0, 0, 4.2), Vector3(8.0, 0, 6.0),
 	]
 	for si in spots.size():
 		var at: Vector3 = spots[si]
@@ -330,7 +333,7 @@ static func _struck_pages(root: Node3D) -> void:
 		var sx := rng.randf_range(-15.0, 15.0)
 		if absf(sx) < 8.5:
 			sx = signf(sx if absf(sx) > 0.01 else 1.0) * rng.randf_range(8.5, 15.0)
-		slab.position = Vector3(sx, h * 0.42, rng.randf_range(-22.0, 10.0))
+		slab.position = Vector3(sx, h * 0.42, rng.randf_range(-12.4, 8.0))
 		slab.rotation_degrees = Vector3(rng.randf_range(-10, 10), rng.randf_range(-70, 70), rng.randf_range(-20, 20))
 		root.add_child(slab)
 		# the strike-through, on both faces so it reads from any side
@@ -393,6 +396,98 @@ static func _lamp(root: Node3D) -> void:
 	pole.material_override = _mat(Color(0.12, 0.10, 0.09), 0.5)
 	pole.position = at + Vector3(2.2, -4.0, 0.4)
 	root.add_child(pole)
+
+
+static func _desk_edge(root: Node3D) -> void:
+	# the desk has to end somewhere inside the frame: a lip across the back of the
+	# arena with the dark room beyond it, so the fight happens ON a desk
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.115, 0.092, 0.078)
+	wood.roughness = 0.72
+	var lip := MeshInstance3D.new()
+	var lb := BoxMesh.new()
+	lb.size = Vector3(48.0, 0.55, 1.6)
+	lip.mesh = lb
+	lip.material_override = wood
+	lip.position = Vector3(0, 0.20, -13.4)
+	root.add_child(lip)
+	# the top face catches the lamp, so the edge line reads from the play camera
+	var top := MeshInstance3D.new()
+	var tb := BoxMesh.new()
+	tb.size = Vector3(48.0, 0.06, 1.62)
+	top.mesh = tb
+	var top_mat := StandardMaterial3D.new()
+	top_mat.albedo_color = Color(0.20, 0.155, 0.115)
+	top_mat.roughness = 0.60
+	top.material_override = top_mat
+	top.position = Vector3(0, 0.48, -13.4)
+	root.add_child(top)
+	# the side of the desk, dropping into the dark
+	var side := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(48.0, 4.0, 0.5)
+	side.mesh = sb
+	var side_mat := StandardMaterial3D.new()
+	side_mat.albedo_color = Color(0.045, 0.038, 0.036)
+	side_mat.roughness = 0.9
+	side.material_override = side_mat
+	side.position = Vector3(0, -1.6, -14.2)
+	root.add_child(side)
+	# a gold inlay along the edge: the game's own line
+	var inlay := MeshInstance3D.new()
+	var ib := BoxMesh.new()
+	ib.size = Vector3(48.0, 0.035, 0.05)
+	inlay.mesh = ib
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.92, 0.76, 0.42)
+	gold.emission_enabled = true
+	gold.emission = Color(0.95, 0.78, 0.42)
+	gold.emission_energy_multiplier = 0.7
+	gold.roughness = 0.4
+	inlay.material_override = gold
+	inlay.position = Vector3(0, 0.51, -12.63)
+	root.add_child(inlay)
+
+
+static func _edge_papers(root: Node3D) -> void:
+	# paper heaped along the edge of the desk and hanging over it
+	var paper := _mat(Color(0.84, 0.83, 0.80))
+	var paper2 := _mat(Color(0.70, 0.70, 0.72))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3131
+	for i in 22:
+		var sheet := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var w := rng.randf_range(0.7, 1.5)
+		bm.size = Vector3(w, 0.035, w * rng.randf_range(0.7, 1.1))
+		sheet.mesh = bm
+		sheet.material_override = paper if i % 3 else paper2
+		var z := rng.randf_range(-13.9, -11.4)
+		var y := 0.55
+		# some are still on the desk, some have slid over the lip
+		if z < -13.1:
+			y = rng.randf_range(0.30, 0.58)
+		sheet.position = Vector3(rng.randf_range(-17.0, 17.0), y, z)
+		sheet.rotation_degrees = Vector3(rng.randf_range(-6, 6), rng.randf_range(0, 360), rng.randf_range(-6, 6))
+		root.add_child(sheet)
+
+
+static func _scraps(root: Node3D) -> void:
+	# torn pieces on the desk surface so the ground is never an empty grey field
+	var paper := _mat(Color(0.78, 0.77, 0.76))
+	var paper2 := _mat(Color(0.60, 0.60, 0.64))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6161
+	for i in 26:
+		var bit := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var w := rng.randf_range(0.16, 0.46)
+		bm.size = Vector3(w, 0.012, w * rng.randf_range(0.5, 1.4))
+		bit.mesh = bm
+		bit.material_override = paper if i % 4 else paper2
+		bit.position = Vector3(rng.randf_range(-13.0, 13.0), 0.012, rng.randf_range(-12.0, 7.0))
+		bit.rotation_degrees = Vector3(0, rng.randf_range(0, 360), 0)
+		root.add_child(bit)
 
 
 static func _dust(root: Node3D) -> void:
