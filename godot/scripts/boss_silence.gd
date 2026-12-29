@@ -101,8 +101,8 @@ func _build() -> void:
 	body.add_child(head)
 	var face := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.53
-	sph.height = 1.22
+	sph.radius = 0.62
+	sph.height = 1.34
 	sph.radial_segments = 24
 	sph.rings = 12
 	face.mesh = sph
@@ -117,13 +117,13 @@ func _build() -> void:
 	# the dark halo behind the head: the hole where the sound was
 	aura = MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 0.50
-	tm.outer_radius = 0.70
+	tm.inner_radius = 0.62
+	tm.outer_radius = 0.92
 	tm.rings = 32
 	tm.ring_segments = 8
 	aura.mesh = tm
-	aura.material_override = _glow(COLD, 0.55)
-	aura.position = Vector3(0, 0.02, 0.30)
+	aura.material_override = _mat(Color(0.030, 0.030, 0.040), 0.98)
+	aura.position = Vector3(0, 0.02, 0.16)
 	aura.rotation_degrees = Vector3(0, 0, 0)
 	head.add_child(aura)
 

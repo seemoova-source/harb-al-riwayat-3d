@@ -6,6 +6,7 @@ const QalamBuild = preload("res://scripts/qalam_build.gd")
 const AthirBuild = preload("res://scripts/athir_build.gd")
 const UghniyaBuild = preload("res://scripts/ughniya_build.gd")
 const SamtBuild = preload("res://scripts/samt_build.gd")
+const SamtkBuild = preload("res://scripts/samtk_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -178,6 +179,27 @@ const STAGES := {
 		"mix": ["wraith", "crawler", "guard", "wraith", "ogre"],
 		"boss_silence": true,
 		"boss_hp": 480.0,
+		"boss_dmg": 16.0,
+	},
+	9: {
+		# the world of «وصف الصمت (كتاب ياسين)»: the same silence from the inside
+		"title": "وصف الصمت (كتاب ياسين)",
+		"novel": "samtk",
+		"amb": "res://assets/audio/amb_wind_loop.wav",
+		"amb_db": -28.0,
+		"music_db": -22.0,
+		"boss": "باب الصمت",
+		"sky_top": Color(0.055, 0.060, 0.080),
+		"sky_horizon": Color(0.180, 0.190, 0.225),
+		"ground": Color(0.040, 0.045, 0.060),
+		"fog": Color(0.150, 0.165, 0.200),
+		"sun": Color(0.86, 0.90, 1.0),
+		"sun_energy": 0.95,
+		"ambient": 0.34,
+		"exposure": 0.86,
+		"mix": ["wraith", "guard", "wraith", "crawler", "ogre"],
+		"boss_doors": true,
+		"boss_hp": 500.0,
 		"boss_dmg": 16.0,
 	},
 }
@@ -543,6 +565,8 @@ func _build_world() -> void:
 		UghniyaBuild.build(self)
 	elif stage == 8:
 		SamtBuild.build(self)
+	elif stage == 9:
+		SamtkBuild.build(self)
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
@@ -716,6 +740,9 @@ func _build_boss() -> void:
 	if bool(stage_cfg.get("boss_silence", false)):
 		_build_boss_silence()
 		return
+	if bool(stage_cfg.get("boss_doors", false)):
+		_build_boss_doors()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -814,8 +841,21 @@ func _build_boss_silence() -> void:
 	boss_base_y = boss.position.y
 	print("BOSS silence ready")
 
+
+func _build_boss_doors() -> void:
+	# «باب الصمت»: doors standing against each other, a keyhole for a face
+	var BD: Script = load("res://scripts/boss_doors.gd")
+	boss = BD.new()
+	add_child(boss)
+	boss.position = Vector3(-3.05, 0, -10.80)
+	# its face and keyhole are on local +Z, so it faces the hero without a turn
+	boss.rotation.y = 0.0
+	boss.scale = Vector3(1.02, 1.02, 1.02)
+	boss_base_y = boss.position.y
+	print("BOSS doors ready")
+
 func _boss_play(clip: String) -> void:
-	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false)) or bool(stage_cfg.get("boss_silence", false))) and boss.has_method("play"):
+	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false)) or bool(stage_cfg.get("boss_silence", false)) or bool(stage_cfg.get("boss_doors", false))) and boss.has_method("play"):
 		boss.play(clip)
 		return
 	if boss_sprite != null:
