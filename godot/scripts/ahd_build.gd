@@ -240,6 +240,7 @@ static func _motes(root: Node3D) -> void:
 		var z := rng.randf_range(-18.0, 5.0)
 		mote.position = Vector3(x, y, z)
 		root.add_child(mote)
+		mote.set_meta("anim", true)
 		var tw := root.create_tween()
 		tw.set_loops()
 		var dur := rng.randf_range(6.0, 12.0)

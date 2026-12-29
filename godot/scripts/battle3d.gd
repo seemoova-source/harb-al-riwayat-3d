@@ -9,6 +9,7 @@ const SamtBuild = preload("res://scripts/samt_build.gd")
 const SamtkBuild = preload("res://scripts/samtk_build.gd")
 const AhdBuild = preload("res://scripts/ahd_build.gd")
 const NoahBuild = preload("res://scripts/noah_build.gd")
+const StaticMerge = preload("res://scripts/static_merge.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -618,6 +619,10 @@ func _build_world() -> void:
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
+	# hundreds of small static props become one mesh per material: this is what
+	# keeps the draw calls low enough for a mid-range phone
+	var baked := StaticMerge.merge(self)
+	print("STATIC merged groups=", baked)
 
 func _apply_stage_palette() -> void:
 	if stage_cfg.is_empty():

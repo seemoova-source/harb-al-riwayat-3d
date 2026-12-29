@@ -269,6 +269,7 @@ static func _pages(root: Node3D) -> void:
 		page.position = Vector3(rng.randf_range(-11.0, 11.0), rng.randf_range(0.8, 7.5), rng.randf_range(-18.0, 3.0))
 		page.rotation_degrees = Vector3(rng.randf_range(-40, 40), rng.randf_range(0, 360), rng.randf_range(-30, 30))
 		root.add_child(page)
+		page.set_meta("anim", true)
 		var tw := root.create_tween()
 		tw.set_loops()
 		var dur := rng.randf_range(9.0, 17.0)

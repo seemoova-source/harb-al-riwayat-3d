@@ -322,6 +322,7 @@ static func _notes(root: Node3D) -> void:
 			flag.material_override = stem_mat
 			flag.position = Vector3(s * 1.1, s * 2.3, 0)
 			note.add_child(flag)
+		note.set_meta("anim", true)
 		# the note rises and settles: the world is a song, not a still frame
 		var tw := root.create_tween()
 		tw.set_loops()

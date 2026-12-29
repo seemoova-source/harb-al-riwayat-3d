@@ -266,6 +266,7 @@ static func _ash(root: Node3D) -> void:
 		var z := rng.randf_range(-18.0, 6.0)
 		flake.position = Vector3(x, y, z)
 		root.add_child(flake)
+		flake.set_meta("anim", true)
 		# a slow fall, looping: the only motion in the arena that is not a fight
 		var tw := root.create_tween()
 		tw.set_loops()

@@ -195,6 +195,7 @@ static func _shards(root: Node3D) -> void:
 		shard.position = Vector3(rng.randf_range(-13.0, 13.0), rng.randf_range(0.6, 7.0), rng.randf_range(-15.0, 4.0))
 		shard.rotation_degrees = Vector3(rng.randf_range(-70, 70), rng.randf_range(0, 360), rng.randf_range(-40, 40))
 		root.add_child(shard)
+		shard.set_meta("anim", true)
 		# they turn slowly, so the light keeps moving across the arena
 		var tw := root.create_tween()
 		tw.set_loops()
