@@ -2,6 +2,7 @@ extends Node3D
 
 const WadiBuild = preload("res://scripts/wadi_build.gd")
 const ManBuild = preload("res://scripts/man_build.gd")
+const QalamBuild = preload("res://scripts/qalam_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -90,6 +91,26 @@ const STAGES := {
 		"boss_paper": true,
 		"boss_hp": 340.0,
 		"boss_dmg": 12.0,
+	},
+	5: {
+		# the world of «قلم وألم»: a writer's desk after midnight, one lamp on
+		"title": "قلم وألم",
+		"novel": "qalam",
+		"amb": "res://assets/audio/amb_wind_loop.wav",
+		"amb_db": -25.0,
+		"boss": "الرجل الذي كتب الحذف",
+		"sky_top": Color(0.05, 0.055, 0.10),
+		"sky_horizon": Color(0.30, 0.22, 0.20),
+		"ground": Color(0.07, 0.06, 0.055),
+		"fog": Color(0.20, 0.16, 0.16),
+		"sun": Color(1.0, 0.85, 0.66),
+		"sun_energy": 1.05,
+		"ambient": 0.30,
+		"exposure": 0.78,
+		"mix": ["crawler", "wraith", "guard", "crawler", "ogre"],
+		"boss_erase": true,
+		"boss_hp": 380.0,
+		"boss_dmg": 13.0,
 	},
 }
 
@@ -404,7 +425,15 @@ func _big_floor() -> void:
 	var gm := StandardMaterial3D.new()
 	# the safety floor under the arena takes the stage's own colour, so a dark
 	# world does not show a plate of desert sand through its ground
-	gm.albedo_color = Color(0.10, 0.10, 0.13) if stage == 4 else Color(0.34, 0.25, 0.17)
+	# every world after the valley takes its own ground colour: a plate of
+	# desert sand showing through a night room is what made stage 5 look like sand
+	var gc := Color(0.34, 0.25, 0.17)
+	if stage == 4:
+		gc = Color(0.10, 0.10, 0.13)
+	elif stage >= 5 and not stage_cfg.is_empty():
+		# stages 1-4 keep exactly the plate they had; only new worlds opt in
+		gc = Color(stage_cfg["ground"])
+	gm.albedo_color = gc
 	gm.roughness = 1.0
 	g.material_override = gm
 	g.position = Vector3(0, -0.08, 0)
@@ -438,6 +467,8 @@ func _build_world() -> void:
 	# each novel fights on its own ground, not on the valley in another colour
 	if stage == 4:
 		ManBuild.build(self)
+	elif stage == 5:
+		QalamBuild.build(self)
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
@@ -599,6 +630,9 @@ func _build_boss() -> void:
 	if bool(stage_cfg.get("boss_paper", false)):
 		_build_boss_paper()
 		return
+	if bool(stage_cfg.get("boss_erase", false)):
+		_build_boss_erase()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -650,8 +684,19 @@ func _build_boss_paper() -> void:
 	boss_base_y = boss.position.y
 	print("BOSS paper ready")
 
+func _build_boss_erase() -> void:
+	# «الرجل الذي كتب الحذف»: a plume of black ink with an eraser for a head
+	var BE: Script = load("res://scripts/boss_erase.gd")
+	boss = BE.new()
+	add_child(boss)
+	boss.position = Vector3(1.30, 0, -8.10)
+	boss.rotation.y = PI
+	boss.scale = Vector3(0.88, 0.88, 0.88)
+	boss_base_y = boss.position.y
+	print("BOSS erase ready")
+
 func _boss_play(clip: String) -> void:
-	if boss != null and bool(stage_cfg.get("boss_paper", false)) and boss.has_method("play"):
+	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false))) and boss.has_method("play"):
 		boss.play(clip)
 		return
 	if boss_sprite != null:
