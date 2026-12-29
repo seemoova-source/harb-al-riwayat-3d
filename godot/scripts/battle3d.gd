@@ -4,6 +4,7 @@ const WadiBuild = preload("res://scripts/wadi_build.gd")
 const ManBuild = preload("res://scripts/man_build.gd")
 const QalamBuild = preload("res://scripts/qalam_build.gd")
 const AthirBuild = preload("res://scripts/athir_build.gd")
+const UghniyaBuild = preload("res://scripts/ughniya_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -134,6 +135,27 @@ const STAGES := {
 		"boss_horn": true,
 		"boss_hp": 420.0,
 		"boss_dmg": 14.0,
+	},
+	7: {
+		# the world of «أغنية الأثير»: a crossroads of gates floating in the ether
+		"title": "أغنية الأثير",
+		"novel": "ughniya",
+		"amb": "res://assets/audio/amb_song_loop.wav",
+		"amb_db": -22.0,
+		"music_db": -18.0,
+		"boss": "ظل المرآة",
+		"sky_top": Color(0.035, 0.030, 0.070),
+		"sky_horizon": Color(0.20, 0.13, 0.30),
+		"ground": Color(0.03, 0.025, 0.05),
+		"fog": Color(0.18, 0.14, 0.26),
+		"sun": Color(0.86, 0.88, 1.0),
+		"sun_energy": 0.85,
+		"ambient": 0.30,
+		"exposure": 0.80,
+		"mix": ["wraith", "wraith", "guard", "crawler", "ogre"],
+		"boss_mirror": true,
+		"boss_hp": 460.0,
+		"boss_dmg": 15.0,
 	},
 }
 
@@ -494,6 +516,8 @@ func _build_world() -> void:
 		QalamBuild.build(self)
 	elif stage == 6:
 		AthirBuild.build(self)
+	elif stage == 7:
+		UghniyaBuild.build(self)
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
@@ -661,6 +685,9 @@ func _build_boss() -> void:
 	if bool(stage_cfg.get("boss_horn", false)):
 		_build_boss_horn()
 		return
+	if bool(stage_cfg.get("boss_mirror", false)):
+		_build_boss_mirror()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -735,8 +762,20 @@ func _build_boss_horn() -> void:
 	boss_base_y = boss.position.y
 	print("BOSS horn ready")
 
+
+func _build_boss_mirror() -> void:
+	# «ظل المرآة»: a column of broken mirrors with a cracked mirror for a face
+	var BM: Script = load("res://scripts/boss_mirror.gd")
+	boss = BM.new()
+	add_child(boss)
+	boss.position = Vector3(2.30, 0, -7.30)
+	boss.rotation.y = PI
+	boss.scale = Vector3(1.0, 1.0, 1.0)
+	boss_base_y = boss.position.y
+	print("BOSS mirror ready")
+
 func _boss_play(clip: String) -> void:
-	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false))) and boss.has_method("play"):
+	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false))) and boss.has_method("play"):
 		boss.play(clip)
 		return
 	if boss_sprite != null:
@@ -757,6 +796,10 @@ func _boss_play(clip: String) -> void:
 		boss_ap.seek(0.0, true)
 
 const CHAPTER_POOL := ["crawler", "wraith", "guard", "ogre", "ashbeast"]
+
+# phone gesture bars and rounded corners eat the edges of the screen, so every
+# HUD element that used to sit on an edge is pulled in by this much
+const SAFE := 34.0
 
 func _chapter_title() -> String:
 	if chapter_nid == "" or chapter_num <= 0:
@@ -895,7 +938,7 @@ func _build_camera() -> void:
 
 func _wheel_center(vs: Vector2) -> Vector2:
 	# keep the whole wheel on screen with a thumb's margin
-	var r := 168.0 + 100.0 * 0.5 + 22.0
+	var r := 168.0 + 100.0 * 0.5 + 22.0 + SAFE
 	return Vector2(vs.x - r, vs.y - r)
 
 func _build_hud() -> void:
@@ -912,7 +955,7 @@ func _build_hud() -> void:
 	hero_hp_bar.max_value = hero_hp_max
 	hero_hp_bar.value = hero_hp
 	hero_hp_bar.size = Vector2(300, 22)
-	hero_hp_bar.position = Vector2(40, 26)
+	hero_hp_bar.position = Vector2(40 + SAFE, 26)
 	hud.add_child(hero_hp_bar)
 
 	boss_hp_bar = ProgressBar.new()
@@ -921,15 +964,15 @@ func _build_hud() -> void:
 	boss_hp_bar.size = Vector2(360, 22)
 	boss_hp_bar.anchor_left = 1.0
 	boss_hp_bar.anchor_right = 1.0
-	boss_hp_bar.offset_left = -400.0
-	boss_hp_bar.offset_right = -40.0
+	boss_hp_bar.offset_left = -400.0 - SAFE
+	boss_hp_bar.offset_right = -40.0 - SAFE
 	boss_hp_bar.offset_top = 26.0
 	boss_hp_bar.offset_bottom = 48.0
 	hud.add_child(boss_hp_bar)
 
 	var l1 := Label.new()
 	l1.text = "البطل"
-	l1.position = Vector2(40, 2)
+	l1.position = Vector2(40 + SAFE, 2)
 	hud.add_child(l1)
 	if chapter_num > 0:
 		# a chapter fight chains from one chapter to the next, so the HUD has to
@@ -977,14 +1020,14 @@ func _build_hud() -> void:
 	# top-left controls: back to the menu and a sound toggle, both thumb-sized
 	var back := Button.new()
 	back.text = "رجوع"
-	back.position = Vector2(24, 58)
+	back.position = Vector2(24 + SAFE, 58)
 	back.size = Vector2(104, 52)
 	back.add_theme_font_size_override("font_size", 20)
 	back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
 	hud.add_child(back)
 	var snd := Button.new()
 	snd.text = "الصوت"
-	snd.position = Vector2(136, 58)
+	snd.position = Vector2(136 + SAFE, 58)
 	snd.size = Vector2(104, 52)
 	snd.add_theme_font_size_override("font_size", 20)
 	snd.pressed.connect(func():
@@ -997,8 +1040,8 @@ func _build_hud() -> void:
 	l2.text = str(stage_cfg.get("boss", "حارس وادي السراج"))
 	l2.anchor_left = 1.0
 	l2.anchor_right = 1.0
-	l2.offset_left = -400.0
-	l2.offset_right = -40.0
+	l2.offset_left = -400.0 - SAFE
+	l2.offset_right = -40.0 - SAFE
 	l2.offset_top = 2.0
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(l2)
@@ -1020,10 +1063,10 @@ func _build_hud() -> void:
 	book.text = "كتاب التعاويذ"
 	book.anchor_top = 1.0
 	book.anchor_bottom = 1.0
-	book.offset_left = 28.0
-	book.offset_top = -92.0
+	book.offset_left = 28.0 + SAFE
+	book.offset_top = -92.0 - SAFE
 	book.offset_right = 248.0
-	book.offset_bottom = -36.0
+	book.offset_bottom = -36.0 - SAFE
 	book.add_theme_font_size_override("font_size", 18)
 	book.pressed.connect(toggle_book)
 	hud.add_child(book)
