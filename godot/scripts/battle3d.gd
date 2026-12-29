@@ -8,6 +8,7 @@ const UghniyaBuild = preload("res://scripts/ughniya_build.gd")
 const SamtBuild = preload("res://scripts/samt_build.gd")
 const SamtkBuild = preload("res://scripts/samtk_build.gd")
 const AhdBuild = preload("res://scripts/ahd_build.gd")
+const NoahBuild = preload("res://scripts/noah_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -222,6 +223,27 @@ const STAGES := {
 		"mix": ["guard", "wraith", "ogre", "guard", "crawler"],
 		"boss_crown": true,
 		"boss_hp": 520.0,
+		"boss_dmg": 17.0,
+	},
+	11: {
+		# the world of «حكاية نوح والهدهد»: the night market where days are sold
+		"title": "حكاية نوح والهدهد",
+		"novel": "noah",
+		"amb": "res://assets/audio/amb_wind_loop.wav",
+		"amb_db": -26.0,
+		"music_db": -19.0,
+		"boss": "ساعة السوق",
+		"sky_top": Color(0.030, 0.035, 0.075),
+		"sky_horizon": Color(0.180, 0.130, 0.150),
+		"ground": Color(0.030, 0.028, 0.035),
+		"fog": Color(0.150, 0.110, 0.115),
+		"sun": Color(0.62, 0.68, 0.95),
+		"sun_energy": 0.55,
+		"ambient": 0.26,
+		"exposure": 0.84,
+		"mix": ["crawler", "wraith", "guard", "crawler", "ogre"],
+		"boss_clock": true,
+		"boss_hp": 540.0,
 		"boss_dmg": 17.0,
 	},
 }
@@ -591,6 +613,8 @@ func _build_world() -> void:
 		SamtkBuild.build(self)
 	elif stage == 10:
 		AhdBuild.build(self)
+	elif stage == 11:
+		NoahBuild.build(self)
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
@@ -770,6 +794,9 @@ func _build_boss() -> void:
 	if bool(stage_cfg.get("boss_crown", false)):
 		_build_boss_crown()
 		return
+	if bool(stage_cfg.get("boss_clock", false)):
+		_build_boss_clock()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -893,8 +920,21 @@ func _build_boss_crown() -> void:
 	boss_base_y = boss.position.y
 	print("BOSS crown ready")
 
+
+func _build_boss_clock() -> void:
+	# «ساعة السوق»: the stolen clock, standing on brass legs
+	var BK: Script = load("res://scripts/boss_clock.gd")
+	boss = BK.new()
+	add_child(boss)
+	boss.position = Vector3(-3.00, 0, -10.20)
+	# its face and hands are on local +Z, so it faces the hero without a turn
+	boss.rotation.y = 0.0
+	boss.scale = Vector3(1.05, 1.05, 1.05)
+	boss_base_y = boss.position.y
+	print("BOSS clock ready")
+
 func _boss_play(clip: String) -> void:
-	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false)) or bool(stage_cfg.get("boss_silence", false)) or bool(stage_cfg.get("boss_doors", false)) or bool(stage_cfg.get("boss_crown", false))) and boss.has_method("play"):
+	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false)) or bool(stage_cfg.get("boss_mirror", false)) or bool(stage_cfg.get("boss_silence", false)) or bool(stage_cfg.get("boss_doors", false)) or bool(stage_cfg.get("boss_crown", false)) or bool(stage_cfg.get("boss_clock", false))) and boss.has_method("play"):
 		boss.play(clip)
 		return
 	if boss_sprite != null:

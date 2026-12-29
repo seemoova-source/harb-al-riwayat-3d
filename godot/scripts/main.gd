@@ -26,7 +26,7 @@ const GAME_VERSION := "0.9.12"
 # novels whose world already exists in the 3D arena; their first chapter opens
 # there instead of in the 2D battle. The rest keep the 2D battle until the 3D
 # side covers them, so nothing is taken away from the player.
-const STAGE3D := {"wadi": 1, "mamlaka": 2, "qatil": 3, "man": 4, "qalam": 5, "athir": 6, "ughniya": 7, "samt": 8, "samtk": 9, "ahd": 10}
+const STAGE3D := {"wadi": 1, "mamlaka": 2, "qatil": 3, "man": 4, "qalam": 5, "athir": 6, "ughniya": 7, "samt": 8, "samtk": 9, "ahd": 10, "noah": 11}
 
 const GOLD := Color("d9b978")
 const CREAM := Color("f4ead6")
