@@ -120,49 +120,142 @@ static func _floor_color(p: Vector3) -> Color:
 
 
 static func _big_book(root: Node3D) -> void:
-	# the book that sang: open, standing, taller than a house, pouring light
-	var at := Vector3(0, 0, -18.5)
-	var cover := _mat(Color(0.20, 0.10, 0.26), 0.7)
+	# the book that sang: open, standing, taller than a house. The pages are
+	# curved meshes, not flat boxes, because a flat box reads as a lit panel.
+	var at := Vector3(0, 0, -16.0)
+	var cover := _mat(Color(0.16, 0.08, 0.22), 0.7)
 	var page := StandardMaterial3D.new()
-	page.albedo_color = Color(0.50, 0.46, 0.58)
+	page.albedo_color = Color(0.74, 0.68, 0.74)
 	page.emission_enabled = true
-	page.emission = Color(0.86, 0.66, 0.90)
-	page.emission_energy_multiplier = 0.10
+	page.emission = Color(0.82, 0.62, 0.90)
+	page.emission_energy_multiplier = 0.20
 	page.roughness = 0.85
-	page.disable_fog = true
+	page.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for side in [-1.0, 1.0]:
+		# the board behind the page
 		var board := MeshInstance3D.new()
 		var bb := BoxMesh.new()
-		bb.size = Vector3(4.6, 8.4, 0.45)
+		bb.size = Vector3(3.9, 6.8, 0.32)
 		board.mesh = bb
 		board.material_override = cover
-		board.position = at + Vector3(side * 2.15, 4.0, 0)
-		board.rotation_degrees = Vector3(0, side * -18.0, side * 6.0)
+		board.position = at + Vector3(side * 1.98, 3.4, 0.50)
+		board.rotation_degrees = Vector3(-7.0, side * -12.0, side * 4.0)
 		root.add_child(board)
+		# the page itself: curved, leaning away from the spine, curling at the top
 		var leaf := MeshInstance3D.new()
-		var lb := BoxMesh.new()
-		lb.size = Vector3(4.2, 7.9, 0.26)
-		leaf.mesh = lb
+		leaf.mesh = _page_mesh(side, 3.7, 6.7, 1.15)
 		leaf.material_override = page
-		leaf.position = at + Vector3(side * 2.06, 4.1, 0.15)
-		leaf.rotation_degrees = Vector3(0, side * -18.0, side * 6.0)
+		leaf.position = at + Vector3(0, 0.1, 0.0)
+		leaf.rotation_degrees = Vector3(0, side * -8.0, 0)
 		root.add_child(leaf)
-		# the lines of the song, drawn on the page
-		for li in 7:
-			var ln := MeshInstance3D.new()
-			var lbb := BoxMesh.new()
-			lbb.size = Vector3(3.4, 0.05, 0.03)
-			ln.mesh = lbb
-			ln.material_override = _glow(Color(0.42, 0.20, 0.46), 0.8)
-			ln.position = Vector3(0, 2.8 - li * 0.8, 0.17)
-			leaf.add_child(ln)
+		# the song itself, written on the page in lines of light
+		for li in 5:
+			var v0 := 0.26 + float(li) * 0.115
+			var ribbon := MeshInstance3D.new()
+			ribbon.mesh = _page_ribbon(side, 3.7, 6.7, 1.15, v0, v0 + 0.035)
+			ribbon.material_override = _glow(Color(1.0, 0.88, 0.78), 2.2)
+			ribbon.position = at + Vector3(0, 0.12, -0.02)
+			ribbon.rotation_degrees = Vector3(0, side * -8.0, 0)
+			root.add_child(ribbon)
+
+		# a few loose pages lifting off the block
+		for li in 3:
+			var loose := MeshInstance3D.new()
+			loose.mesh = _page_mesh(side, 3.4, 6.3, 1.6 + float(li) * 0.45)
+			loose.material_override = page
+			loose.position = at + Vector3(side * 0.10 * float(li + 1), 0.2 + float(li) * 0.12, -0.35 - float(li) * 0.22)
+			loose.rotation_degrees = Vector3(0, side * -8.0, side * (2.0 + float(li) * 3.0))
+			root.add_child(loose)
+	# the spine, and the dark gutter between the pages
+	var spine := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(0.75, 7.0, 0.9)
+	spine.mesh = sb
+	spine.material_override = cover
+	spine.position = at + Vector3(0, 3.5, 0.22)
+	root.add_child(spine)
+	var gutter := MeshInstance3D.new()
+	var gb := BoxMesh.new()
+	gb.size = Vector3(0.30, 6.4, 0.45)
+	gutter.mesh = gb
+	gutter.material_override = _mat(Color(0.03, 0.02, 0.04), 0.95)
+	gutter.position = at + Vector3(0, 3.4, -0.16)
+	root.add_child(gutter)
 	# the light the book throws into the arena
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.80, 0.94)
 	lamp.light_energy = 1.5
 	lamp.omni_range = 20.0
-	lamp.position = at + Vector3(0, 4.6, 1.6)
+	lamp.position = at + Vector3(0, 3.9, 1.7)
 	root.add_child(lamp)
+
+
+static func _page_ribbon(side: float, w: float, h: float, curl: float, v0: float, v1: float) -> ArrayMesh:
+	# a line of the song: a thin band of the page surface, lifted a hair above it
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 12
+	var prev: Array = []
+	for step in 2:
+		var v: float = v0 if step == 0 else v1
+		var row: Array = []
+		for iu in nu + 1:
+			var u := float(iu) / float(nu)
+			var x := side * u * w
+			var y := v * h
+			var z := -u * u * w * 0.20
+			z += pow(v, 2.4) * curl * sin(u * PI * 0.9)
+			row.append(Vector3(x, y, z + 0.07))
+		if step == 0:
+			prev = row
+		else:
+			for iu in nu:
+				var a: Vector3 = prev[iu]
+				var b: Vector3 = prev[iu + 1]
+				var c: Vector3 = row[iu + 1]
+				var d: Vector3 = row[iu]
+				st.add_vertex(a)
+				st.add_vertex(b)
+				st.add_vertex(c)
+				st.add_vertex(a)
+				st.add_vertex(c)
+				st.add_vertex(d)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _page_mesh(side: float, w: float, h: float, curl: float) -> ArrayMesh:
+	# one page of the open book: it falls away from the spine and curls at the top
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 12
+	var nv := 14
+	var pts: Array = []
+	for iv in nv + 1:
+		var v := float(iv) / float(nv)
+		var row: Array = []
+		for iu in nu + 1:
+			var u := float(iu) / float(nu)
+			var x := side * u * w
+			var y := v * h
+			var z := -u * u * w * 0.20
+			z += pow(v, 2.4) * curl * sin(u * PI * 0.9)
+			row.append(Vector3(x, y, z))
+		pts.append(row)
+	for iv in nv:
+		for iu in nu:
+			var a: Vector3 = pts[iv][iu]
+			var b: Vector3 = pts[iv][iu + 1]
+			var c: Vector3 = pts[iv + 1][iu + 1]
+			var d: Vector3 = pts[iv + 1][iu]
+			st.add_vertex(a)
+			st.add_vertex(b)
+			st.add_vertex(c)
+			st.add_vertex(a)
+			st.add_vertex(c)
+			st.add_vertex(d)
+	st.generate_normals()
+	return st.commit()
 
 
 static func _staves(root: Node3D) -> void:
@@ -229,6 +322,12 @@ static func _notes(root: Node3D) -> void:
 			flag.material_override = stem_mat
 			flag.position = Vector3(s * 1.1, s * 2.3, 0)
 			note.add_child(flag)
+		# the note rises and settles: the world is a song, not a still frame
+		var tw := root.create_tween()
+		tw.set_loops()
+		tw.tween_interval(rng.randf_range(0.0, 2.4))
+		tw.tween_property(note, "position:y", note.position.y + rng.randf_range(0.35, 1.1), rng.randf_range(1.8, 3.4)).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(note, "position:y", note.position.y, rng.randf_range(1.8, 3.4)).set_trans(Tween.TRANS_SINE)
 
 
 static func _rings(root: Node3D) -> void:

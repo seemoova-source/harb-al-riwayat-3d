@@ -117,8 +117,10 @@ const STAGES := {
 		# the world of «إثار والكتاب الذي غنّى»: sound made into landscape
 		"title": "إثار والكتاب الذي غنّى",
 		"novel": "athir",
-		"amb": "res://assets/audio/amb_wind_loop.wav",
-		"amb_db": -24.0,
+		# the world sings: a slow choir pad under everything
+		"amb": "res://assets/audio/amb_song_loop.wav",
+		"amb_db": -17.0,
+		"music_db": -20.0,
 		"boss": "الرجل الذي سرق صوته",
 		"sky_top": Color(0.055, 0.035, 0.10),
 		"sky_horizon": Color(0.34, 0.16, 0.34),
