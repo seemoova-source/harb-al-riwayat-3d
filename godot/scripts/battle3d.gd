@@ -644,9 +644,9 @@ func _build_boss_paper() -> void:
 	var BP: Script = load("res://scripts/boss_paper.gd")
 	boss = BP.new()
 	add_child(boss)
-	boss.position = Vector3(1.1, 0, -7.8)
+	boss.position = Vector3(1.45, 0, -7.75)
 	boss.rotation.y = PI
-	boss.scale = Vector3(1.32, 1.32, 1.32)
+	boss.scale = Vector3(1.42, 1.42, 1.42)
 	boss_base_y = boss.position.y
 	print("BOSS paper ready")
 
