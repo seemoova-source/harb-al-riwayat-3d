@@ -646,7 +646,7 @@ func _build_boss_paper() -> void:
 	add_child(boss)
 	boss.position = Vector3(1.45, 0, -7.75)
 	boss.rotation.y = PI
-	boss.scale = Vector3(1.28, 1.28, 1.28)
+	boss.scale = Vector3(1.15, 1.15, 1.15)
 	boss_base_y = boss.position.y
 	print("BOSS paper ready")
 

@@ -110,9 +110,9 @@ func _build() -> void:
 	body.add_child(collar)
 	for i in 11:
 		var a := TAU * float(i) / 11.0
-		var c := _slab(Vector3(0.10, 0.40, 0.035), _paper(Color(0.26, 0.27, 0.34)),
-			Vector3(cos(a) * 0.33, 0.10, sin(a) * 0.33),
-			Vector3(20.0, rad_to_deg(-a), 0))
+		var c := _slab(Vector3(0.11, 0.54, 0.035), _paper(Color(0.36, 0.37, 0.46)),
+			Vector3(cos(a) * 0.32, 0.18, sin(a) * 0.32),
+			Vector3(17.0, rad_to_deg(-a), 0))
 		collar.add_child(c)
 
 	# --- the face: a blank page with one stroke of ink ---
