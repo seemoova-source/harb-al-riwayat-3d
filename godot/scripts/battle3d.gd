@@ -3,6 +3,7 @@ extends Node3D
 const WadiBuild = preload("res://scripts/wadi_build.gd")
 const ManBuild = preload("res://scripts/man_build.gd")
 const QalamBuild = preload("res://scripts/qalam_build.gd")
+const AthirBuild = preload("res://scripts/athir_build.gd")
 const SpellLook = preload("res://scripts/spell_look.gd")
 const NovelData = preload("res://scripts/novels.gd")
 
@@ -111,6 +112,26 @@ const STAGES := {
 		"boss_erase": true,
 		"boss_hp": 380.0,
 		"boss_dmg": 13.0,
+	},
+	6: {
+		# the world of «إثار والكتاب الذي غنّى»: sound made into landscape
+		"title": "إثار والكتاب الذي غنّى",
+		"novel": "athir",
+		"amb": "res://assets/audio/amb_wind_loop.wav",
+		"amb_db": -24.0,
+		"boss": "الرجل الذي سرق صوته",
+		"sky_top": Color(0.055, 0.035, 0.10),
+		"sky_horizon": Color(0.34, 0.16, 0.34),
+		"ground": Color(0.05, 0.035, 0.07),
+		"fog": Color(0.24, 0.14, 0.28),
+		"sun": Color(1.0, 0.86, 0.90),
+		"sun_energy": 1.0,
+		"ambient": 0.22,
+		"exposure": 0.72,
+		"mix": ["wraith", "guard", "crawler", "wraith", "ogre"],
+		"boss_horn": true,
+		"boss_hp": 420.0,
+		"boss_dmg": 14.0,
 	},
 }
 
@@ -469,6 +490,8 @@ func _build_world() -> void:
 		ManBuild.build(self)
 	elif stage == 5:
 		QalamBuild.build(self)
+	elif stage == 6:
+		AthirBuild.build(self)
 	else:
 		WadiBuild.build(self)
 	_apply_stage_palette()
@@ -633,6 +656,9 @@ func _build_boss() -> void:
 	if bool(stage_cfg.get("boss_erase", false)):
 		_build_boss_erase()
 		return
+	if bool(stage_cfg.get("boss_horn", false)):
+		_build_boss_horn()
+		return
 	if bool(stage_cfg.get("boss_sprite", false)) and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(str(stage_cfg.get("boss_dir", "")))):
 		_build_boss_sprite()
 		return
@@ -695,8 +721,20 @@ func _build_boss_erase() -> void:
 	boss_base_y = boss.position.y
 	print("BOSS erase ready")
 
+
+func _build_boss_horn() -> void:
+	# «الرجل الذي سرق صوته»: a stack of sheet music with a gramophone horn for a head
+	var BH: Script = load("res://scripts/boss_horn.gd")
+	boss = BH.new()
+	add_child(boss)
+	boss.position = Vector3(2.35, 0, -7.30)
+	boss.rotation.y = PI
+	boss.scale = Vector3(1.0, 1.0, 1.0)
+	boss_base_y = boss.position.y
+	print("BOSS horn ready")
+
 func _boss_play(clip: String) -> void:
-	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false))) and boss.has_method("play"):
+	if boss != null and (bool(stage_cfg.get("boss_paper", false)) or bool(stage_cfg.get("boss_erase", false)) or bool(stage_cfg.get("boss_horn", false))) and boss.has_method("play"):
 		boss.play(clip)
 		return
 	if boss_sprite != null:
