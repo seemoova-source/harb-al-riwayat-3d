@@ -370,6 +370,10 @@ var hud_snd: Button
 # the HUD is laid out from the live viewport size, scaled by this factor
 var ui := 1.0
 var ui_override := 0.0
+# test hook: save a screenshot of the live window at its real size, then quit
+var shot_path := ""
+var shot_delay := 4.0
+var shot_taken := false
 var cd := {}
 var demo := false
 var demo_t := 0.0
@@ -473,6 +477,10 @@ func _ready() -> void:
 			touch_test = true
 		elif a == "--photo":
 			photo_mode = true
+		elif a.begins_with("--shot="):
+			shot_path = a.substr(7)
+		elif a.begins_with("--shotdelay="):
+			shot_delay = float(a.substr(12))
 		elif a.begins_with("--uiscale="):
 			ui_override = float(a.substr(10))
 		elif a == "--perf":
@@ -1306,6 +1314,14 @@ func _layout_hud() -> void:
 		caption.position = Vector2(0.0, 86.0 * ui)
 		caption.offset_bottom = 46.0 * ui
 		caption.add_theme_font_size_override("font_size", int(maxf(14.0, 30.0 * ui)))
+	if cam != null and vs.y > 1.0:
+		# a tall screen would crop the fight to the hero's back: open the lens
+		# as the screen gets taller instead of losing the arena
+		var aspect := vs.x / vs.y
+		var f := 55.0
+		if aspect < 1.6:
+			f = clampf(55.0 * pow(1.6 / aspect, 0.45), 55.0, 96.0)
+		cam.fov = f
 	if wheel != null:
 		wheel.scale = Vector2(ui, ui)
 		wheel.position = Vector2(vs.x - 1280.0 * ui, vs.y - 576.0 * ui)
@@ -2917,6 +2933,14 @@ func _process(dt: float) -> void:
 			print("TIMING first_frame=", t_first_frame - t_start_ms, "ms")
 	_update_dmg(dt)
 	if story_open:
+		return
+	if shot_path != "" and not shot_taken:
+		shot_taken = true
+		await get_tree().create_timer(shot_delay).timeout
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(shot_path)
+		print("SHOT saved ", shot_path, " ", img.get_width(), "x", img.get_height())
+		get_tree().quit()
 		return
 	if perf:
 		perf_t += dt
