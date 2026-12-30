@@ -360,6 +360,16 @@ var boss_burn := 0.0
 var spellbook_open := false
 var book_panel: Control
 var book_btn: Button
+var hud_top: ColorRect
+var hud_l1: Label
+var hud_l2: Label
+var hud_ch: Label
+var hud_ct: Label
+var hud_back: Button
+var hud_snd: Button
+# the HUD is laid out from the live viewport size, scaled by this factor
+var ui := 1.0
+var ui_override := 0.0
 var cd := {}
 var demo := false
 var demo_t := 0.0
@@ -463,6 +473,8 @@ func _ready() -> void:
 			touch_test = true
 		elif a == "--photo":
 			photo_mode = true
+		elif a.begins_with("--uiscale="):
+			ui_override = float(a.substr(10))
 		elif a == "--perf":
 			perf = true
 		elif a == "--timing":
@@ -1100,138 +1112,109 @@ func _build_camera() -> void:
 	cam.position = Vector3(0, 1.50, 2.30)
 	cam.look_at(Vector3(0, 1.05, -1.6))
 
+func _design_scale(vs: Vector2) -> float:
+	# a phone hands Godot a much smaller logical viewport than a desktop window
+	# (Android divides the screen by its display scale), so nothing in the HUD
+	# may be a fixed pixel count: every measurement is a multiple of this factor
+	return clampf(minf(vs.x / 1280.0, vs.y / 576.0), 0.34, 1.30)
+
 func _wheel_center(vs: Vector2) -> Vector2:
-	# keep the whole wheel on screen with a thumb's margin
+	# keep the whole wheel on screen with a thumb's margin, in design space
 	var r := 168.0 + 100.0 * 0.5 + 22.0 + SAFE
 	return Vector2(vs.x - r, vs.y - r)
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
-	var top := ColorRect.new()
-	top.color = Color(0.08, 0.07, 0.1, 0.55)
-	top.anchor_right = 1.0
-	top.offset_bottom = 74.0
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(top)
+	hud_top = ColorRect.new()
+	hud_top.color = Color(0.08, 0.07, 0.1, 0.55)
+	hud_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hud_top)
 
 	hero_hp_bar = ProgressBar.new()
 	hero_hp_bar.max_value = hero_hp_max
 	hero_hp_bar.value = hero_hp
-	hero_hp_bar.size = Vector2(300, 22)
-	hero_hp_bar.position = Vector2(40 + SAFE, 26)
 	hud.add_child(hero_hp_bar)
 
 	boss_hp_bar = ProgressBar.new()
 	boss_hp_bar.max_value = boss_hp_max
 	boss_hp_bar.value = boss_hp
-	boss_hp_bar.size = Vector2(360, 22)
-	boss_hp_bar.anchor_left = 1.0
-	boss_hp_bar.anchor_right = 1.0
-	boss_hp_bar.offset_left = -400.0 - SAFE
-	boss_hp_bar.offset_right = -40.0 - SAFE
-	boss_hp_bar.offset_top = 26.0
-	boss_hp_bar.offset_bottom = 48.0
 	hud.add_child(boss_hp_bar)
 
-	var l1 := Label.new()
-	l1.text = "البطل"
-	l1.position = Vector2(40 + SAFE, 2)
-	hud.add_child(l1)
+	hud_l1 = Label.new()
+	hud_l1.text = "البطل"
+	hud.add_child(hud_l1)
+
 	if chapter_num > 0:
 		# a chapter fight chains from one chapter to the next, so the HUD has to
 		# say which one he is in
-		var chl := Label.new()
-		chl.text = "الفصل %d من %d" % [chapter_num, chapter_total]
-		chl.add_theme_font_size_override("font_size", 20)
-		chl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
-		chl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-		chl.add_theme_constant_override("outline_size", 6)
-		chl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		chl.text_direction = Control.TEXT_DIRECTION_RTL
-		chl.anchor_left = 0.5
-		chl.anchor_right = 0.5
-		chl.offset_left = -140.0
-		chl.offset_right = 140.0
-		chl.offset_top = 4.0
-		chl.offset_bottom = 34.0
-		hud.add_child(chl)
+		hud_ch = Label.new()
+		hud_ch.text = "الفصل %d من %d" % [chapter_num, chapter_total]
+		hud_ch.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
+		hud_ch.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		hud_ch.add_theme_constant_override("outline_size", 6)
+		hud_ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hud_ch.text_direction = Control.TEXT_DIRECTION_RTL
+		hud_ch.anchor_left = 0.5
+		hud_ch.anchor_right = 0.5
+		hud.add_child(hud_ch)
 		# the chapter's own name from the novel data, so the fight has a place
 		# in the story instead of being a nameless arena round
 		var ctitle := _chapter_title()
 		if ctitle != "":
-			var ctl := Label.new()
-			ctl.text = ctitle
-			ctl.add_theme_font_size_override("font_size", 17)
-			ctl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.76))
-			ctl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-			ctl.add_theme_constant_override("outline_size", 6)
-			ctl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			ctl.text_direction = Control.TEXT_DIRECTION_RTL
-			ctl.anchor_left = 0.5
-			ctl.anchor_right = 0.5
-			ctl.offset_left = -260.0
-			ctl.offset_right = 260.0
-			ctl.offset_top = 34.0
-			ctl.offset_bottom = 62.0
-			hud.add_child(ctl)
+			hud_ct = Label.new()
+			hud_ct.text = ctitle
+			hud_ct.add_theme_color_override("font_color", Color(0.95, 0.90, 0.76))
+			hud_ct.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+			hud_ct.add_theme_constant_override("outline_size", 6)
+			hud_ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hud_ct.text_direction = Control.TEXT_DIRECTION_RTL
+			hud_ct.anchor_left = 0.5
+			hud_ct.anchor_right = 0.5
+			hud.add_child(hud_ct)
+
 	flash = ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.0)
 	flash.anchor_right = 1.0
 	flash.anchor_bottom = 1.0
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(flash)
+
 	# top-left controls: back to the menu and a sound toggle, both thumb-sized
-	var back := Button.new()
-	back.text = "رجوع"
-	back.position = Vector2(24 + SAFE, 58)
-	back.size = Vector2(104, 52)
-	back.add_theme_font_size_override("font_size", 20)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
-	hud.add_child(back)
-	var snd := Button.new()
-	snd.text = "الصوت"
-	snd.position = Vector2(136 + SAFE, 58)
-	snd.size = Vector2(104, 52)
-	snd.add_theme_font_size_override("font_size", 20)
-	snd.pressed.connect(func():
+	hud_back = Button.new()
+	hud_back.text = "رجوع"
+	hud_back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
+	hud.add_child(hud_back)
+	hud_snd = Button.new()
+	hud_snd.text = "الصوت"
+	hud_snd.pressed.connect(func():
 		var bus := AudioServer.get_bus_index("Master")
 		AudioServer.set_bus_mute(bus, not AudioServer.is_bus_mute(bus))
-		snd.text = "صامت" if AudioServer.is_bus_mute(bus) else "الصوت"
+		hud_snd.text = "صامت" if AudioServer.is_bus_mute(bus) else "الصوت"
 	)
-	hud.add_child(snd)
-	var l2 := Label.new()
-	l2.text = str(stage_cfg.get("boss", "حارس وادي السراج"))
-	l2.anchor_left = 1.0
-	l2.anchor_right = 1.0
-	l2.offset_left = -400.0 - SAFE
-	l2.offset_right = -40.0 - SAFE
-	l2.offset_top = 2.0
-	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hud.add_child(l2)
+	hud.add_child(hud_snd)
 
-	# radial spell wheel: attack in the middle, spells orbiting on the right
+	hud_l2 = Label.new()
+	hud_l2.text = str(stage_cfg.get("boss", "حارس وادي السراج"))
+	hud_l2.anchor_left = 1.0
+	hud_l2.anchor_right = 1.0
+	hud_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud.add_child(hud_l2)
+
+	# radial spell wheel: attack in the middle, spells orbiting on the right.
+	# It is built once in design space (1280x576) and then scaled into the
+	# bottom-right corner, so the same wheel works on any screen.
 	wheel = load("res://scripts/spell_wheel.gd").new()
 	hud.add_child(wheel)
-	var vs: Vector2 = get_viewport().get_visible_rect().size
-	wheel.build(SPELLS, _wheel_center(vs))
+	wheel.build(SPELLS, _wheel_center(Vector2(1280.0, 576.0)))
 	wheel.spell_chosen.connect(func(id: String): cast_spell(id))
 	wheel.attack_pressed.connect(func(): _attack())
-	get_viewport().size_changed.connect(func():
-		if wheel != null:
-			wheel.set_center(_wheel_center(get_viewport().get_visible_rect().size))
-	)
 
 	book_btn = Button.new()
 	var book := book_btn
 	book.text = "كتاب التعاويذ"
 	book.anchor_top = 1.0
 	book.anchor_bottom = 1.0
-	book.offset_left = 28.0 + SAFE
-	book.offset_top = -92.0 - SAFE
-	book.offset_right = 248.0
-	book.offset_bottom = -36.0 - SAFE
-	book.add_theme_font_size_override("font_size", 18)
 	book.pressed.connect(toggle_book)
 	hud.add_child(book)
 
@@ -1245,23 +1228,98 @@ func _build_hud() -> void:
 	# caption that names the spell being cast
 	caption = Label.new()
 	caption.text = ""
-	caption.position = Vector2(0, 86)
 	caption.anchor_right = 1.0
-	caption.offset_bottom = 46.0
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.add_theme_font_size_override("font_size", 30)
 	caption.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	caption.add_theme_constant_override("outline_size", 8)
 	caption.modulate = Color(1, 1, 1, 0)
 	hud.add_child(caption)
 
+	_layout_hud()
+	get_viewport().size_changed.connect(_layout_hud)
+
+func _layout_hud() -> void:
+	# every element is placed from the live viewport size and the design scale,
+	# so a 2340x1080 phone, a tablet and a desktop window all get the same HUD
+	if hud == null:
+		return
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	ui = _design_scale(vs)
+	if ui_override > 0.0:
+		ui = ui_override
+	var s := SAFE * ui
+	if hud_top != null:
+		hud_top.anchor_left = 0.0
+		hud_top.anchor_right = 1.0
+		hud_top.offset_left = 0.0
+		hud_top.offset_right = 0.0
+		hud_top.offset_top = 0.0
+		hud_top.offset_bottom = 74.0 * ui
+	if hero_hp_bar != null:
+		hero_hp_bar.position = Vector2(40.0 * ui + s, 26.0 * ui)
+		hero_hp_bar.size = Vector2(300.0 * ui, 22.0 * ui)
+		hero_hp_bar.add_theme_font_size_override("font_size", int(maxf(10.0, 12.0 * ui)))
+	if hud_l1 != null:
+		hud_l1.position = Vector2(40.0 * ui + s, 2.0 * ui)
+		hud_l1.add_theme_font_size_override("font_size", int(maxf(11.0, 16.0 * ui)))
+	if boss_hp_bar != null:
+		boss_hp_bar.anchor_left = 1.0
+		boss_hp_bar.anchor_right = 1.0
+		boss_hp_bar.offset_left = -400.0 * ui - s
+		boss_hp_bar.offset_right = -40.0 * ui - s
+		boss_hp_bar.offset_top = 26.0 * ui
+		boss_hp_bar.offset_bottom = 48.0 * ui
+		boss_hp_bar.add_theme_font_size_override("font_size", int(maxf(10.0, 12.0 * ui)))
+	if hud_l2 != null:
+		hud_l2.offset_left = -400.0 * ui - s
+		hud_l2.offset_right = -40.0 * ui - s
+		hud_l2.offset_top = 2.0 * ui
+		hud_l2.offset_bottom = 24.0 * ui
+		hud_l2.add_theme_font_size_override("font_size", int(maxf(11.0, 16.0 * ui)))
+	if hud_ch != null:
+		hud_ch.offset_left = -140.0 * ui
+		hud_ch.offset_right = 140.0 * ui
+		hud_ch.offset_top = 4.0 * ui
+		hud_ch.offset_bottom = 34.0 * ui
+		hud_ch.add_theme_font_size_override("font_size", int(maxf(12.0, 20.0 * ui)))
+	if hud_ct != null:
+		hud_ct.offset_left = -260.0 * ui
+		hud_ct.offset_right = 260.0 * ui
+		hud_ct.offset_top = 34.0 * ui
+		hud_ct.offset_bottom = 62.0 * ui
+		hud_ct.add_theme_font_size_override("font_size", int(maxf(11.0, 17.0 * ui)))
+	if hud_back != null:
+		hud_back.position = Vector2(24.0 * ui + s, 58.0 * ui)
+		hud_back.size = Vector2(104.0 * ui, 52.0 * ui)
+		hud_back.add_theme_font_size_override("font_size", int(maxf(12.0, 20.0 * ui)))
+	if hud_snd != null:
+		hud_snd.position = Vector2(136.0 * ui + s, 58.0 * ui)
+		hud_snd.size = Vector2(104.0 * ui, 52.0 * ui)
+		hud_snd.add_theme_font_size_override("font_size", int(maxf(12.0, 20.0 * ui)))
+	if book_btn != null:
+		book_btn.offset_left = 28.0 * ui + s
+		book_btn.offset_right = 248.0 * ui + s
+		book_btn.offset_top = -92.0 * ui - s
+		book_btn.offset_bottom = -36.0 * ui - s
+		book_btn.add_theme_font_size_override("font_size", int(maxf(11.0, 18.0 * ui)))
+	if caption != null:
+		caption.position = Vector2(0.0, 86.0 * ui)
+		caption.offset_bottom = 46.0 * ui
+		caption.add_theme_font_size_override("font_size", int(maxf(14.0, 30.0 * ui)))
+	if wheel != null:
+		wheel.scale = Vector2(ui, ui)
+		wheel.position = Vector2(vs.x - 1280.0 * ui, vs.y - 576.0 * ui)
+	if book_panel != null:
+		book_panel.scale = Vector2(ui, ui)
+		book_panel.position = Vector2(maxf(0.0, (vs.x - 900.0 * ui) * 0.5), maxf(0.0, (vs.y - 604.0 * ui) * 0.5))
+
 func _build_book() -> void:
 	book_panel = ColorRect.new()
 	book_panel.color = Color(0.06, 0.05, 0.09, 0.92)
 	book_panel.size = Vector2(900, 604)
-	book_panel.position = Vector2(190, 70)
 	book_panel.visible = false
 	hud.add_child(book_panel)
+	_layout_hud()
 	var title := Label.new()
 	title.text = "كتاب التعاويذ"
 	title.position = Vector2(20, 12)
