@@ -59,7 +59,9 @@ func _go_battle() -> void:
 		get_tree().quit()
 		return
 	_mark_seen()
-	get_tree().change_scene_to_file(SHELF if OPEN_ON_SHELF else BATTLE)
+	# deferred: this also runs from _ready when the intro was already seen, and
+	# the tree is still adding the intro node at that point
+	get_tree().call_deferred("change_scene_to_file", SHELF if OPEN_ON_SHELF else BATTLE)
 
 func _play(path: String, at: float) -> void:
 	var st: AudioStream = load(path)
