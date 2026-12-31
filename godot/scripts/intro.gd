@@ -7,10 +7,10 @@ extends Node3D
 const TOTAL := 9.0
 const BATTLE := "res://Battle3D.tscn"
 const SHELF := "res://Main.tscn"
-# where the intro drops the player. false = straight into the arena (the way it
-# has always opened); true = onto the novel shelf, with the arena one tap away.
-# Flip this one line when Hamdy decides which front door the game should have.
-const OPEN_ON_SHELF := false
+# where the intro drops the player. false = straight into the arena; true = onto
+# the novel shelf. Eleven novels are built now, so the shelf is the front door:
+# dropping straight into the valley hid every world behind a menu.
+const OPEN_ON_SHELF := true
 const SEEN_PATH := "user://intro_seen.cfg"
 
 var t := 0.0
